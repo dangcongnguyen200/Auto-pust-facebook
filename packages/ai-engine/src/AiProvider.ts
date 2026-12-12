@@ -30,6 +30,7 @@ export interface AiProviderConfig {
   model?: string;
   baseUrl?: string;
   timeoutMs?: number;
+  hasExplicitApiKey?: boolean;
 }
 
 export class AiNotConfiguredError extends Error {

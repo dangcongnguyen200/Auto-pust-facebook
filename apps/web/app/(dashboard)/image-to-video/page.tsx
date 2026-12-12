@@ -99,7 +99,7 @@ export default function ImageToVideoPage() {
       onSuccess: (asset) =>
         setImageUploads({ id: asset.id, file, progress: 100, status: "done" }),
       onError: (e) =>
-        setImageUploads({ id: undefined, file, progress: 0, status: "error" }),
+        setImageUploads({ id: "", file, progress: 0, status: "error" }),
     });
   };
 

@@ -30,3 +30,9 @@ export interface PaginatedResponse<T> {
   };
 }export * from "./stealth";
 export * from "./crypto";
+/** Chuẩn hóa URL phục vụ file tĩnh qua API server. Quy ước duy nhất: /api/static/<relPath> */
+export function toStaticUrl(relPath?: string | null): string | undefined {
+  if (!relPath) return undefined;
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  return `/api/static/${normalized}`;
+}

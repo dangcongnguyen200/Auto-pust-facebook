@@ -7,7 +7,9 @@ import {
 import { PrismaService } from '../../prisma.service';
 import type { StorageProvider } from '../storage/storage.interface';
 import { FFmpegService } from '../media-processing/ffmpeg.service';
+import { resolveStorageRoot } from '@ama/shared';
 import * as crypto from 'crypto';
+import * as path from 'path';
 
 @Injectable()
 export class MediaLibraryService {
@@ -87,7 +89,53 @@ export class MediaLibraryService {
       },
     });
     if (!asset) throw new NotFoundException('Không tìm thấy media');
+    // Map thumbnailUrl cho variant đầu tiên nếu có thumbnailPath
+    const v0 = asset.variants?.[0];
+    if (v0?.thumbnailPath) {
+      (v0 as { thumbnailUrl?: string }).thumbnailUrl = `/api/static/${v0.thumbnailPath}`;
+    }
     return asset;
+  }
+
+  /** Thống kê media theo type và source (dùng groupBy, không load toàn bộ items). */
+  async stats(organizationId: string) {
+    const [byType, total, assets] = await Promise.all([
+      this.prisma.mediaAsset.groupBy({
+        by: ['type'],
+        where: { organizationId },
+        _count: { _all: true },
+      }),
+      this.prisma.mediaAsset.count({ where: { organizationId } }),
+      this.prisma.mediaAsset.findMany({
+        where: { organizationId },
+        include: {
+          provenance: true,
+          variants: { take: 1, orderBy: { variantNumber: 'desc' } },
+        },
+      }),
+    ]);
+
+    const typeCounts: Record<string, number> = {};
+    for (const t of byType) {
+      typeCounts[t.type] = t._count._all;
+    }
+
+    const sourceCounts: Record<string, number> = {};
+    for (const a of assets) {
+      const prov = a.provenance?.source;
+      if (prov) {
+        const key =
+          { ai: 'GENERATED', upload: 'UPLOADED', import: 'IMPORTED' }[prov] ??
+          'OTHER';
+        sourceCounts[key] = (sourceCounts[key] ?? 0) + 1;
+      }
+    }
+
+    return {
+      total,
+      byType: typeCounts,
+      bySource: sourceCounts,
+    };
   }
 
   async update(
@@ -176,7 +224,7 @@ export class MediaLibraryService {
       // Generate WebP thumbnail 480px wide for images
       const thumbFileName = `${asset.id}-thumb-${crypto.randomBytes(3).toString('hex')}.webp`;
       thumbPath = `thumbnails/${new Date().getFullYear()}/${thumbFileName}`;
-      const thumbOutput = path.resolve(root, thumbPath);
+      const thumbOutput = path.resolve(resolveStorageRoot(), thumbPath);
       const dims = await this.ffmpeg.getImageDimensions(saved.path);
       const targetWidth = 480;
       const targetHeight = Math.round((dims.height / dims.width) * targetWidth);
@@ -196,7 +244,7 @@ export class MediaLibraryService {
       // Generate poster frame thumbnail at 1s for videos
       const thumbFileName = `${asset.id}-thumb-${crypto.randomBytes(3).toString('hex')}.jpg`;
       thumbPath = `thumbnails/${new Date().getFullYear()}/${thumbFileName}`;
-      const thumbOutput = path.resolve(root, thumbPath);
+      const thumbOutput = path.resolve(resolveStorageRoot(), thumbPath);
       try {
         await this.ffmpeg.extractThumbnail(saved.path, thumbOutput, 1);
         const dims = await this.ffmpeg.getImageDimensions(thumbOutput);
@@ -235,7 +283,7 @@ export class MediaLibraryService {
         mediaAssetId: asset.id,
         variantNumber: 1,
         storagePath,
-        thumbnailPath,
+        thumbnailPath: thumbPath,
         fileName: file.originalname,
         mimeType: file.mimetype,
         fileSize: file.size,

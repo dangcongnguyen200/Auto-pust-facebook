@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { apiClient } from "@/lib/api-client";
@@ -61,6 +61,22 @@ export default function Topbar() {
   const { user, logout } = useAuth();
   const [searchText, setSearchText] = useState("");
   const [showSearch, setShowSearch] = useState(false);
+
+  // Command palette Ctrl+K / Cmd+K shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowSearch(true);
+        const input = document.querySelector<HTMLInputElement>(
+          'input[placeholder="Đi tới trang hoặc tìm nhanh… (Enter)"]',
+        );
+        input?.focus();
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, []);
 
   const unread = useQuery({
     queryKey: ["notifications", "unread-count"],

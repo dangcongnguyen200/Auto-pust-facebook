@@ -2,6 +2,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 
+/** Chuẩn hóa đường dẫn file trong storage thành URL do API server phục vụ.
+ *  Cùng công thức với `toStaticUrl()` trong @ama/shared — tách riêng ở đây để
+ *  bundle của client không phải kéo theo code Node-only (fs/crypto) của package.
+ */
+function toStaticUrl(relPath?: string | null): string | undefined {
+  if (!relPath) return undefined;
+  const normalized = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
+  return `/api/static/${normalized}`;
+}
+
 export interface MediaVariant {
   id: string;
   variantNumber: number;
@@ -51,13 +61,13 @@ function buildQuery(params?: Record<string, unknown>) {
 /** URL phục vụ file từ storage qua API static */
 export function mediaUrl(variant?: MediaVariant | null): string | undefined {
   if (!variant) return undefined;
-  return `/api/static/${variant.storagePath}`;
+  return toStaticUrl(variant.storagePath);
 }
 
 /** URL cho frame đã trích xuất (VideoFrame chỉ có storagePath). */
 export function storageUrl(storagePath?: string | null): string | undefined {
   if (!storagePath) return undefined;
-  return `/api/static/${storagePath}`;
+  return toStaticUrl(storagePath);
 }
 
 // ============ IMAGE ============

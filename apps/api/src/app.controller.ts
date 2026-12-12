@@ -94,6 +94,11 @@ export class AppController {
 
   @Get('health/system')
   async systemHealth() {
+    const ffmpegPath = process.env['FFMPEG_PATH'] || 'ffmpeg';
+    const ffprobePath = process.env['FFPROBE_PATH'] || 'ffprobe';
+    const ffmpegExists = fs.existsSync(ffmpegPath);
+    const ffprobeExists = fs.existsSync(ffprobePath);
+
     return {
       status: 'ok',
       timestamp: new Date().toISOString(),
@@ -117,6 +122,11 @@ export class AppController {
           return { provider: 'unknown', model: 'unknown' };
         }
       })(),
+      ffmpeg: {
+        path: ffmpegPath,
+        exists: ffmpegExists,
+        probeExists: ffprobeExists,
+      },
     };
   }
 }

@@ -10,6 +10,7 @@ import {
   UseGuards,
   UploadedFile,
   UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MediaLibraryService } from './media-library.service';
@@ -101,39 +102,9 @@ export class MediaLibraryController {
     return this.mediaLibraryService.cleanupBroken(user.organizationId);
   }
 
-  @Get('statistics')
-  async statistics(@CurrentUser() user: ReqUser) {
-    const [byType, bySource] = await Promise.all([
-      this.mediaLibraryService.findAll(user.organizationId, {
-        type: undefined,
-        _count: { _all: true },
-      }),
-      this.mediaLibraryService.findAll(user.organizationId, {
-        _count: { _all: true },
-      }),
-    ]);
-
-    const typeCounts = byType.reduce((acc, item) => {
-      acc[item.type] = (acc[item.type] ?? 0) + (item._count?._all ?? 0);
-      return acc;
-    }, {} as Record<string, number>);
-
-    const sourceCounts = bySource.reduce((acc, item) => {
-      const prov = item.variants?.[0]?.provenance?.source;
-      if (prov) {
-        const key = Object.keys({ GENERATED: 'UPLOADED', UPLOADED: 'IMPORTED', IMPORTED: 'GENERATED' })[
-          prov as keyof typeof Object.keys
-        ];
-        acc[key] = (acc[key] ?? 0) + 1;
-      }
-      return acc;
-    }, {} as Record<string, number>);
-
-    return {
-      total: byType.reduce((sum, item) => sum + (item._count?._all ?? 0), 0),
-      byType: typeCounts,
-      bySource: sourceCounts,
-    };
+  @Get('stats')
+  async stats(@CurrentUser() user: ReqUser) {
+    return this.mediaLibraryService.stats(user.organizationId);
   }
 
   @Get('integrity')
@@ -143,12 +114,7 @@ export class MediaLibraryController {
 
   @Get(':id')
   async findOne(@Param('id') id: string, @CurrentUser() user: ReqUser) {
-    const asset = await this.mediaLibraryService.findOne(user.organizationId, id);
-    // Add thumbnail URL if available
-    if (asset.variants?.[0]?.thumbnailPath) {
-      asset.variants[0].thumbnailUrl = `/api/static/${asset.variants[0].thumbnailPath}`;
-    }
-    return asset;
+    return this.mediaLibraryService.findOne(user.organizationId, id);
   }
 
   @Patch(':id')

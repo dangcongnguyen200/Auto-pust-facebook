@@ -1,86 +1,14 @@
 import type { Config } from 'tailwindcss';
-
 const config: Config = {
+  darkMode: 'class',
   content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
-    './app/**/*.{js,ts,jsx,tsx,mdx}',
+    './app/**/*.{js,ts,jsx,tsx}',
+    './components/**/*.{js,ts,jsx,tsx}',
+    './hooks/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {
-    fontFamily: {
-      sans: ['Inter', 'Geist Sans', 'system-ui', 'sans-serif'],
-      heading: ['Inter', 'Geist Sans', 'system-ui', 'sans-serif'],
-    },
-    extend: {
-      colors: {
-        border: '#E2E8F0',
-        input: '#E2E8F0',
-        ring: '#4F46E5',
-        primary: { DEFAULT: '#4F46E5', 50: '#EEF2FF', 100: '#E4E8F5', 600: '#4F46E5' },
-        secondary: { DEFAULT: '#0891B2', 50: '#ECFDF5' },
-        background: { DEFAULT: '#F8FAFC', subtle: '#F1F5F9' },
-        surface: {
-          DEFAULT: '#FFFFFF',
-          secondary: '#F8FAFC',
-          3: '#F3F4F6',
-          2: '#E2E8F0',
-          1: '#F9FAFB',
-          muted: '#F1F5F9',
-          dim: '#F3F4F6',
-        },
-        neutral: {
-          DEFAULT: '#18181B',
-          50: '#FAFAFC',
-          100: '#F5F5F7',
-          200: '#E4E4E7',
-          600: '#47474A',
-          700: '#2A2A2E',
-          800: '#18181B',
-          900: '#111827',
-          950: '#030305',
-        },
-        accent: { DEFAULT: '#10B981', 600: '#059669', 50: '#ECFDF5' },
-        info: { DEFAULT: '#2563EB', 600: '#1D4ED8' },
-        success: { DEFAULT: '#16A34A', 600: '#14532D' },
-        warning: { DEFAULT: '#D97706', 600: '#B45309' },
-        danger: { DEFAULT: '#DC2626', 600: '#B91C1C' },
-      },
-    },
-    fontSize: {
-      xs: ['0.75rem', { lineHeight: '1rem' }],
-      sm: ['0.875rem', { lineHeight: '1.25rem' }],
-      base: ['1rem', { lineHeight: '1.5rem' }],
-      lg: ['1.125rem', { lineHeight: '1.75rem' }],
-      xl: ['1.25rem', { lineHeight: '1.75rem' }],
-      '2xl': ['1.5rem', { lineHeight: '2rem' }],
-      '3xl': ['1.875rem', { lineHeight: '2.25rem' }],
-      '4xl': ['2.25rem', { lineHeight: '2.5rem' }],
-      '5xl': ['3rem', { lineHeight: '1' }],
-      '6xl': ['3.75rem', { lineHeight: '1' }],
-      '7xl': ['4.5rem', { lineHeight: '1' }],
-      '8xl': ['6rem', { lineHeight: '1' }],
-      '9xl': ['8rem', { lineHeight: '1' }],
-    },
-    borderRadius: {
-      sm: '6px',
-      DEFAULT: '8px',
-      md: '12px',
-      lg: '16px',
-      xl: '20px',
-      '2xl': '24px',
-      full: '9999px',
-    },
-    boxShadow: {
-      sm: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-      DEFAULT: '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-      md: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.05)',
-      lg: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-      xl: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.05)',
-      '2xl': '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-      inner: 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.05)',
-    },
+    extend: {},
   },
-  darkMode: 'class',
-};
-
+  plugins: [],
+}
 export default config;

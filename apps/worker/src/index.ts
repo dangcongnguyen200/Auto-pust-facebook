@@ -94,6 +94,20 @@ const connection = createRedisClient();
 connection.on('error', (err) => {
   console.error('[worker] Redis error:', err.message);
 });
+
+// Don't leak secret in logs
+const redisAuthInfo = process.env['REDIS_URL']
+  ? process.env['REDIS_URL'].replace(/:[^@]*@/, ':****@')
+  : `${process.env['REDIS_HOST'] ?? '127.0.0.1'}:${process.env['REDIS_PORT'] ?? 6379}`;
+
+console.log('[worker] ✅ Worker starting...');
+console.log(`[worker] 📦 Queues: content.generate, image.generate, video.generate, video.fromImages, video.toImage, publishing.publish, quality.check`);
+console.log(`[worker] 🔴 Redis: ${redisAuthInfo}`);
+console.log(`[worker] 💾 Storage root: ${STORAGE_ROOT}`);
+
+process.on('unhandledRejection', (reason: any) => {
+  console.error('[worker] ❌ Unhandled rejection at:', reason?.stack || reason);
+});
 const prisma = new PrismaClient();
 const qualityQueue = new Queue('quality.check', { connection });
 qualityQueue.on('error', (err) => {

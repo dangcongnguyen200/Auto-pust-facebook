@@ -9,8 +9,8 @@
     "start": "nest start",
     "lint": "eslint 'src/**/*.ts' --fix",
     "test": "jest",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev --name init"
+    "prisma:generate": "prisma generate --schema=../../prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --name init --schema=../../prisma/schema.prisma"
   },
   "dependencies": {
     "@ama/ai-engine": "workspace:^",
