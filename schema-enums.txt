@@ -1,0 +1,11 @@
+enum UserStatus {
+enum Role {
+enum ContentStatus {
+enum CampaignStatus {
+enum MediaType {
+enum MediaStatus {
+enum JobStatus {
+enum ExtractMethod {
+enum MembershipStatus {
+enum PublishingStatus {
+enum QualityCheckStatus {

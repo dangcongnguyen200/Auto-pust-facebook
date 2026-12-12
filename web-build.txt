@@ -1,0 +1,24 @@
+
+> @ama/web@1.0.0 build D:\Auto-tool-facebook\apps\web
+> next build
+
+   ▲ Next.js 14.1.0
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+Failed to compile.
+
+./app/(dashboard)/image-to-video/page.tsx:102:27
+Type error: Type 'undefined' is not assignable to type 'string'.
+
+[0m [90m 100 |[39m         setImageUploads({ id[33m:[39m asset[33m.[39mid[33m,[39m file[33m,[39m progress[33m:[39m [35m100[39m[33m,[39m status[33m:[39m [32m"done"[39m })[33m,[39m[0m
+[0m [90m 101 |[39m       onError[33m:[39m (e) [33m=>[39m[0m
+[0m[31m[1m>[22m[39m[90m 102 |[39m         setImageUploads({ id[33m:[39m undefined[33m,[39m file[33m,[39m progress[33m:[39m [35m0[39m[33m,[39m status[33m:[39m [32m"error"[39m })[33m,[39m[0m
+[0m [90m     |[39m                           [31m[1m^[22m[39m[0m
+[0m [90m 103 |[39m     })[33m;[39m[0m
+[0m [90m 104 |[39m   }[33m;[39m[0m
+[0m [90m 105 |[39m[0m
+D:\Auto-tool-facebook\apps\web:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @ama/web@1.0.0 build: `next build`
+Exit status 1

@@ -1,0 +1,46 @@
+src/modules/content-review/content-review.controller.ts(58,35): error TS2353: Object literal may only specify known properties, and 'approvedBy' does not exist in type '(Without<ExternalContentUpdateInput, ExternalContentUncheckedUpdateInput> & ExternalContentUncheckedUpdateInput) | (Without<...> & ExternalContentUpdateInput)'.
+src/modules/content-review/content-review.controller.ts(72,35): error TS2353: Object literal may only specify known properties, and 'rejectedReason' does not exist in type '(Without<ExternalContentUpdateInput, ExternalContentUncheckedUpdateInput> & ExternalContentUncheckedUpdateInput) | (Without<...> & ExternalContentUpdateInput)'.
+src/modules/content-review/content-review.service.ts(44,35): error TS2353: Object literal may only specify known properties, and 'approvedAt' does not exist in type '(Without<ExternalContentUpdateInput, ExternalContentUncheckedUpdateInput> & ExternalContentUncheckedUpdateInput) | (Without<...> & ExternalContentUpdateInput)'.
+src/modules/content-review/content-review.service.ts(51,35): error TS2353: Object literal may only specify known properties, and 'rejectedReason' does not exist in type '(Without<ExternalContentUpdateInput, ExternalContentUncheckedUpdateInput> & ExternalContentUncheckedUpdateInput) | (Without<...> & ExternalContentUpdateInput)'.
+src/modules/external-website/external-website.controller.ts(63,5): error TS2322: Type 'ExternalWebsite | null' is not assignable to type 'ExternalWebsite'.
+  Type 'null' is not assignable to type 'ExternalWebsite'.
+src/modules/external-website/external-website.controller.ts(63,12): error TS2352: Conversion of type 'Promise<ExternalWebsite | null>' to type 'ExternalWebsite' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'Promise<ExternalWebsite | null>' is missing the following properties from type 'ExternalWebsite': id, url, status, lastChecked, and 5 more.
+src/modules/external-website/external-website.service.ts(39,5): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; } | null' is not assignable to type 'ExternalWebsite | null'.
+  Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+    Types of property 'title' are incompatible.
+      Type 'string | null' is not assignable to type 'string | undefined'.
+        Type 'null' is not assignable to type 'string | undefined'.
+src/modules/external-website/external-website.service.ts(46,7): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }[]' is not assignable to type 'ExternalWebsite[]'.
+  Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+    Types of property 'title' are incompatible.
+      Type 'string | null' is not assignable to type 'string | undefined'.
+        Type 'null' is not assignable to type 'string | undefined'.
+src/modules/external-website/external-website.service.ts(50,5): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }[]' is not assignable to type 'ExternalWebsite[]'.
+  Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+    Types of property 'title' are incompatible.
+      Type 'string | null' is not assignable to type 'string | undefined'.
+        Type 'null' is not assignable to type 'string | undefined'.
+src/modules/external-website/external-website.service.ts(54,5): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; } | null' is not assignable to type 'ExternalWebsite | null'.
+  Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+    Types of property 'title' are incompatible.
+      Type 'string | null' is not assignable to type 'string | undefined'.
+        Type 'null' is not assignable to type 'string | undefined'.
+src/modules/external-website/external-website.service.ts(64,5): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+  Types of property 'title' are incompatible.
+    Type 'string | null' is not assignable to type 'string | undefined'.
+      Type 'null' is not assignable to type 'string | undefined'.
+src/modules/external-website/external-website.service.ts(94,5): error TS2322: Type '{ id: string; url: string; title: string | null; description: string | null; canonicalUrl: string | null; name: string | null; status: string; lastChecked: Date | null; contentHash: string | null; ... 7 more ...; updatedAt: Date; }' is not assignable to type 'ExternalWebsite'.
+  Types of property 'title' are incompatible.
+    Type 'string | null' is not assignable to type 'string | undefined'.
+      Type 'null' is not assignable to type 'string | undefined'.
+src/modules/publishing-destinations/publishing-destination.service.ts(40,16): error TS2353: Object literal may only specify known properties, and 'platform' does not exist in type 'PublishingChannelWhereInput'.
+src/modules/publishing-destinations/publishing-destination.service.ts(61,9): error TS2353: Object literal may only specify known properties, and 'lastSuccessfulPublish' does not exist in type 'Without<PublishingChannelCreateInput, PublishingChannelUncheckedCreateInput> & PublishingChannelUncheckedCreateInput'.
+src/modules/website-profiles/website-profile.service.ts(108,36): error TS2352: Conversion of type 'string | number | boolean | JsonObject | JsonArray | null' to type '{ timestamp: Date; error: string; resolved: boolean; }[]' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'JsonArray' is not comparable to type '{ timestamp: Date; error: string; resolved: boolean; }[]'.
+    Type 'JsonValue' is not comparable to type '{ timestamp: Date; error: string; resolved: boolean; }'.
+      Type 'JsonValue[]' is missing the following properties from type '{ timestamp: Date; error: string; resolved: boolean; }': timestamp, error, resolved
+src/modules/websites/websites.controller.ts(56,56): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string | null'.
+  Type 'undefined' is not assignable to type 'string | null'.
+src/modules/websites/websites.controller.ts(68,60): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string | null'.
+  Type 'undefined' is not assignable to type 'string | null'.

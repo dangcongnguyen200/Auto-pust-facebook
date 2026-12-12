@@ -1,0 +1,282 @@
+// Prisma schema for AMA Publishing Enterprise 3.0
+// Step 1: Foundation Setup - 4 core tables
+// Step 2: Content Engine - 3 new tables
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum ContentStatus {
+  DRAFT
+  GENERATING
+  GENERATED
+  FAILED
+  APPROVED
+  PUBLISHED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+}
+
+enum MediaStatus {
+  GENERATING
+  GENERATED
+  FAILED
+  APPROVED
+  ARCHIVED
+}
+
+model User {
+  id                String   @id @default(uuid()) @db.Uuid
+  email             String   @unique
+  passwordHash      String
+  role              Role     @default(VIEWER)
+  organizationId    String   @db.Uuid
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  auditLogs         AuditLog[]
+  contents          Content[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  users     User[]
+  brands    Brand[]
+  contents  Content[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("organizations")
+}
+
+model Brand {
+  id            String   @id @default(uuid()) @db.Uuid
+  organizationId String  @db.Uuid
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name          String
+  voiceConfig   Json
+  contents      Content[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("brands")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  target    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}
+
+model Content {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  brandId        String?       @db.Uuid
+  userId         String?       @db.Uuid @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title          String
+  status         ContentStatus @default(DRAFT)
+  prompt         String        @db.Text
+  currentVersionId String?    @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand          Brand?        @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  versions       ContentVersion[]
+  variants       ContentVariant[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("contents")
+}
+
+model ContentVersion {
+  id          String   @id @default(uuid()) @db.Uuid
+  contentId   String   @db.Uuid
+  content     Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  body        String   @db.Text
+  aiProvider  String
+  aiModel     String
+  tokensUsed  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@unique([contentId, versionNumber])
+  @@map("content_versions")
+}
+
+model ContentVariant {
+  id          String   @id @default(uuid()) @db.Uuid
+  contentId   String   @db.Uuid
+  content     Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  variantNumber Int
+  body        String   @db.Text
+  strategy    String   @default("default")
+  score       Float?
+  createdAt   DateTime @default(now())
+
+  @@unique([contentId, variantNumber])
+  @@map("content_variants")
+}
+
+model MediaAsset {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  brandId        String?       @db.Uuid
+  type           MediaType     @default(IMAGE)
+  status         MediaStatus   @default(GENERATING)
+  prompt         String?       @db.Text
+  currentVariantId String?   @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand          Brand?        @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  variants       MediaVariant[]
+  provenance     MediaProvenance?
+  usage          MediaUsage[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("media_assets")
+}
+
+model MediaVariant {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @db.Uuid
+  asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  variantNumber Int
+  storagePath   String
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  width         Int?
+  height        Int?
+  format        String
+  thumbnailPath String?
+  aiProvider    String?
+  aiModel       String?
+  metadata      Json?
+  duration      Float?
+  fps           Int?
+  codec         String?
+  bitrate       Int?
+  createdAt   DateTime @default(now())
+
+  @@unique([assetId, variantNumber])
+  @@map("media_variants")
+}
+
+model VideoScene {
+  id             String   @id @default(uuid()) @db.Uuid
+  assetId        String   @db.Uuid
+  asset          MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  sceneNumber    Int
+  startTime      Float
+  endTime        Float
+  duration       Float
+  description    String?  @db.Text
+  imageAssetId   String?  @db.Uuid // FK → MediaAsset nếu scene dùng ảnh có sẵn
+  createdAt   DateTime @default(now())
+
+  @@unique([assetId, sceneNumber])
+  @@map("video_scenes")
+}
+
+model VideoFrame {
+  id             String   @id @default(uuid()) @db.Uuid
+  assetId        String   @db.Uuid
+  jobId          String
+  frameNumber    Int
+  timestamp      Float
+  storagePath    String
+  thumbnailPath  String
+  width          Int
+  height         Int
+  blurScore      Float?
+  brightnessScore Float?
+  contrastScore  Float?
+  fileSize       Int
+  selected       Boolean  @default(false)
+  convertedAssetId String?  @db.Uuid // FK → MediaAsset nếu đã chọn lưu
+  createdAt   DateTime @default(now())
+
+  @@unique([jobId, frameNumber])
+  @@map("video_frames")
+}
+
+model ExtractJob {
+  id             String   @id @default(uuid()) @db.Uuid
+  assetId        String   @db.Uuid
+  status         JobStatus  @default(PENDING)
+  method         ExtractMethod @default(INTERVAL)
+  config         Json?
+  totalFrames    Int?
+  extractedFrames Int      @default(0)
+  error          String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  @@map("extract_jobs")
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExtractMethod {
+  ALL
+  INTERVAL
+  SMART
+}
+
+model MediaProvenance {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @db.Uuid @unique
+  source      String
+  prompt      String? @db.Text
+  aiProvider  String?
+  aiModel     String?
+  generatedAt DateTime @default(now())
+  license     String? @db.Text
+  rightsHolder String? @db.Text
+  metadata    Json?
+  createdAt   DateTime @default(now())
+}
+
+model MediaUsage {
+  id            String   @id @default(uuid()) @db.Uuid
+  mediaAssetId  String   @db.Uuid
+  contentId     String   @db.Uuid
+  role          String   @default("gallery")
+  position      Int?
+  createdAt   DateTime @default(now())
+
+  @@unique([mediaAssetId, contentId, role])
+  @@map("media_usages")
+}

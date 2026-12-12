@@ -1,0 +1,692 @@
+// Prisma schema for AMA Publishing Enterprise 6.0
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  EDITOR
+  DESIGNER
+  REVIEWER
+  APPROVER
+  PUBLISHER
+  VIEWER
+}
+
+enum ContentStatus {
+  DRAFT
+  GENERATING
+  GENERATED
+  NEEDS_REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  REJECTED
+  ARCHIVED
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+}
+
+enum MediaStatus {
+  GENERATING
+  GENERATED
+  FAILED
+  APPROVED
+}
+
+model User {
+  id             String         @id @default(uuid()) @db.Uuid
+  email          String         @unique
+  passwordHash   String
+  role           Role           @default(VIEWER)
+  organizationId String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  status         UserStatus     @default(PENDING)
+  approvedAt     DateTime?
+  approvedBy     String?        @db.Uuid
+  rejectedReason String?
+  auditLogs      AuditLog[]
+  contents       Content[]
+  notifications  Notification[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  refreshTokens  RefreshToken[]
+  memberships    Membership[]
+
+  @@index([organizationId, status])
+  @@map("users")
+}
+
+model Organization {
+  id                   String                @id @default(uuid()) @db.Uuid
+  name                 String
+  settings             Json?
+  users                User[]
+  brands               Brand[]
+  campaigns            Campaign[]
+  contents             Content[]
+  mediaAssets          MediaAsset[]
+  mediaCollections     MediaCollection[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  teams                Team[]
+  memberships          Membership[]
+  publishingChannels   PublishingChannel[]
+  publishingJobs       PublishingJob[]
+  qualityChecks        QualityCheck[]
+  notifications        Notification[]
+  automationRules      AutomationRule[]
+  automationExecutions AutomationExecution[]
+  analyticsSnapshots   AnalyticsSnapshot[]
+  aiUsageLogs          AiUsageLog[]
+  auditLogs            AuditLog[]
+
+  @@map("organizations")
+}
+
+model Brand {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?      @db.Text
+  website        String?
+  industry       String?
+  logoUrl        String?
+  colors         Json?
+  targetAudience String?      @db.Text
+  hashtagRules   String?      @db.Text
+  ctaRules       String?      @db.Text
+  guidelines     String?      @db.Text
+  voiceConfig    Json
+  contents       Content[]
+  campaigns      Campaign[]
+  mediaAssets    MediaAsset[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@map("brands")
+}
+
+model Campaign {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brandId        String?        @db.Uuid
+  brand          Brand?         @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  name           String
+  description    String?        @db.Text
+  objective      String?
+  targetAudience String?        @db.Text
+  startDate      DateTime?
+  endDate        DateTime?
+  budget         Float?
+  status         CampaignStatus @default(DRAFT)
+  channels       Json?
+  kpiConfig      Json?
+  contents       Content[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([organizationId, status])
+  @@map("campaigns")
+}
+
+model AuditLog {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String?       @db.Uuid
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?       @db.Uuid
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         String
+  target         String
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("audit_logs")
+}
+
+model Content {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @db.Uuid
+  brandId          String?          @db.Uuid
+  campaignId       String?          @db.Uuid
+  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId           String?          @db.Uuid
+  title            String
+  status           ContentStatus    @default(DRAFT)
+  contentType      String           @default("post")
+  prompt           String           @db.Text
+  hashtags         String?          @db.Text
+  cta              String?          @db.Text
+  scheduledAt      DateTime?
+  approvedAt       DateTime?
+  approvedBy       String?          @db.Uuid
+  rejectedReason   String?          @db.Text
+  aiMetadata       Json?
+  currentVersionId String?          @db.Uuid
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand            Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  campaign         Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  versions         ContentVersion[]
+  variants         ContentVariant[]
+  mediaUsages      MediaUsage[]
+  publishingJobs   PublishingJob[]
+  qualityChecks    QualityCheck[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([organizationId, status, createdAt])
+  @@map("contents")
+}
+
+model ContentVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  contentId     String   @db.Uuid
+  content       Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  body          String   @db.Text
+  aiProvider    String
+  aiModel       String
+  tokensUsed    Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@unique([contentId, versionNumber])
+  @@map("content_versions")
+}
+
+model ContentVariant {
+  id            String   @id @default(uuid()) @db.Uuid
+  contentId     String   @db.Uuid
+  content       Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  variantNumber Int
+  body          String   @db.Text
+  strategy      String   @default("default")
+  score         Float?
+  createdAt     DateTime @default(now())
+
+  @@unique([contentId, variantNumber])
+  @@map("content_variants")
+}
+
+model MediaCollection {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  assets         MediaAsset[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name])
+  @@map("media_collections")
+}
+
+model MediaAsset {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @db.Uuid
+  brandId          String?          @db.Uuid
+  collectionId     String?          @db.Uuid
+  title            String?
+  type             MediaType        @default(IMAGE)
+  status           MediaStatus      @default(GENERATING)
+  prompt           String?          @db.Text
+  tags             String[]         @default([])
+  isFavorite       Boolean          @default(false)
+  currentVariantId String?          @db.Uuid
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand            Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  collection       MediaCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  variants         MediaVariant[]
+  provenance       MediaProvenance?
+  usage            MediaUsage[]
+  videoScenes      VideoScene[]
+  qualityChecks    QualityCheck[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([organizationId, type, createdAt])
+  @@map("media_assets")
+}
+
+model MediaVariant {
+  id            String     @id @default(uuid()) @db.Uuid
+  mediaAssetId  String     @db.Uuid
+  mediaAsset    MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  variantNumber Int
+  storagePath   String
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  width         Int?
+  height        Int?
+  format        String
+  thumbnailPath String?
+  aiProvider    String?
+  aiModel       String?
+  metadata      Json?
+  duration      Float?
+  fps           Int?
+  codec         String?
+  bitrate       Int?
+  createdAt     DateTime   @default(now())
+
+  @@unique([mediaAssetId, variantNumber])
+  @@map("media_variants")
+}
+
+model VideoScene {
+  id           String     @id @default(uuid()) @db.Uuid
+  mediaAssetId String     @db.Uuid
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  sceneNumber  Int
+  startTime    Float
+  endTime      Float
+  duration     Float
+  description  String?    @db.Text
+  prompt       String?    @db.Text
+  transition   String?
+  textOverlay  String?
+  imageAssetId String?    @db.Uuid
+  createdAt    DateTime   @default(now())
+
+  @@unique([mediaAssetId, sceneNumber])
+  @@map("video_scenes")
+}
+
+model VideoFrame {
+  id               String   @id @default(uuid()) @db.Uuid
+  assetId          String   @db.Uuid
+  jobId            String
+  frameNumber      Int
+  timestamp        Float
+  storagePath      String
+  thumbnailPath    String
+  width            Int
+  height           Int
+  blurScore        Float?
+  brightnessScore  Float?
+  contrastScore    Float?
+  fileSize         Int
+  selected         Boolean  @default(false)
+  convertedAssetId String?  @db.Uuid
+  createdAt        DateTime @default(now())
+
+  @@unique([jobId, frameNumber])
+  @@map("video_frames")
+}
+
+model ExtractJob {
+  id              String        @id @default(uuid()) @db.Uuid
+  assetId         String        @db.Uuid
+  status          JobStatus     @default(PENDING)
+  method          ExtractMethod @default(INTERVAL)
+  config          Json?
+  totalFrames     Int?
+  extractedFrames Int           @default(0)
+  error           String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@map("extract_jobs")
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExtractMethod {
+  ALL
+  INTERVAL
+  SMART
+}
+
+model MediaProvenance {
+  id           String     @id @default(uuid()) @db.Uuid
+  assetId      String     @unique @db.Uuid
+  asset        MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  source       String
+  prompt       String?    @db.Text
+  aiProvider   String?
+  aiModel      String?
+  generatedAt  DateTime   @default(now())
+  license      String?    @db.Text
+  rightsHolder String?    @db.Text
+  metadata     Json?
+  createdAt    DateTime   @default(now())
+}
+
+model MediaUsage {
+  id           String     @id @default(uuid()) @db.Uuid
+  mediaAssetId String     @db.Uuid
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  contentId    String     @db.Uuid
+  content      Content    @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  role         String     @default("gallery")
+  position     Int?
+  createdAt    DateTime   @default(now())
+
+  @@unique([mediaAssetId, contentId, role])
+  @@map("media_usages")
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  @@map("refresh_tokens")
+}
+
+model Team {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  memberships    Membership[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name])
+  @@map("teams")
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String           @db.Uuid
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String?          @db.Uuid
+  team           Team?            @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  role           Role             @default(VIEWER)
+  status         MembershipStatus @default(ACTIVE)
+  invitedBy      String?          @db.Uuid
+  invitedAt      DateTime?
+  joinedAt       DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([userId, organizationId])
+  @@map("memberships")
+}
+
+// ============ PUBLISHING ============
+enum PublishingStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+model PublishingChannel {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  type           String
+  config         Json?
+  status         String          @default("DISCONNECTED")
+  lastTestAt     DateTime?
+  jobs           PublishingJob[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([organizationId])
+  @@map("publishing_channels")
+}
+
+model PublishingJob {
+  id              String             @id @default(uuid()) @db.Uuid
+  organizationId  String             @db.Uuid
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contentId       String             @db.Uuid
+  content         Content            @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  channelId       String             @db.Uuid
+  channel         PublishingChannel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  status          PublishingStatus   @default(PENDING)
+  priority        Int                @default(0)
+  idempotencyKey  String?            @unique
+  retryCount      Int                @default(0)
+  captionOverride String?            @db.Text
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  publishedAt     DateTime?
+  error           String?
+  results         PublishingResult[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([organizationId, status, scheduledAt])
+  @@map("publishing_jobs")
+}
+
+model PublishingResult {
+  id         String        @id @default(uuid()) @db.Uuid
+  jobId      String        @db.Uuid
+  job        PublishingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  externalId String?
+  url        String?
+  response   Json?
+  createdAt  DateTime      @default(now())
+
+  @@map("publishing_results")
+}
+
+// ============ ANALYTICS SNAPSHOTS (REAL PLATFORM METRICS) ============
+model AnalyticsSnapshot {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @db.Uuid
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  publishingJobId String?      @db.Uuid
+  contentId       String?      @db.Uuid
+  channelId       String?      @db.Uuid
+  platform        String
+  source          String       @default("facebook_insights")
+  impressions     Int          @default(0)
+  reach           Int          @default(0)
+  engagement      Int          @default(0)
+  reactions       Int          @default(0)
+  comments        Int          @default(0)
+  shares          Int          @default(0)
+  clicks          Int          @default(0)
+  videoViews      Int          @default(0)
+  raw             Json?
+  syncedAt        DateTime     @default(now())
+
+  @@index([organizationId, syncedAt])
+  @@map("analytics_snapshots")
+}
+
+// ============ API KEY POOL & AI USAGE ============
+model ApiKeyPool {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @db.Uuid
+  provider       String
+  label          String?
+  model          String?
+  baseUrl        String?
+  keyValue       String
+  status         String    @default("ACTIVE")
+  priority       Int       @default(0)
+  usageCount     Int       @default(0)
+  errorCount     Int       @default(0)
+  lastError      String?
+  lastUsedAt     DateTime?
+  cooldownUntil  DateTime?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([provider, keyValue])
+  @@index([organizationId, provider, status])
+  @@map("api_key_pool")
+}
+
+model AiUsageLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       String
+  model          String
+  operation      String
+  tokensUsed     Int          @default(0)
+  latencyMs      Int?
+  status         String       @default("SUCCESS")
+  error          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("ai_usage_logs")
+}
+
+// ============ AUTOMATION CENTER ============
+model AutomationRule {
+  id            String                @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?               @db.Text
+  enabled       Boolean               @default(true)
+  triggerType   String
+  triggerConfig Json?
+  conditions    Json?
+  actions       Json
+  lastRunAt     DateTime?
+  runCount      Int                   @default(0)
+  executions    AutomationExecution[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([organizationId, enabled])
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id             String         @id @default(uuid()) @db.Uuid
+  ruleId         String         @db.Uuid
+  rule           AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  organizationId String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  status         String         @default("RUNNING")
+  triggerPayload Json?
+  result         Json?
+  error          String?
+  startedAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  @@index([organizationId, startedAt])
+  @@map("automation_executions")
+}
+
+// ============ NOTIFICATIONS ============
+model Notification {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?      @db.Uuid
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type           String
+  title          String
+  message        String       @db.Text
+  resourceType   String?
+  resourceId     String?
+  read           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, read, createdAt])
+  @@map("notifications")
+}
+
+// ============ QUALITY ============
+enum QualityCheckStatus {
+  PENDING
+  RUNNING
+  PASSED
+  FAILED
+}
+
+model QualityCheck {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contentId      String?            @db.Uuid
+  content        Content?           @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  mediaAssetId   String?            @db.Uuid
+  mediaAsset     MediaAsset?        @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  status         QualityCheckStatus @default(PENDING)
+  score          Int?
+  approvedAt     DateTime?
+  rejectedReason String?
+  issues         QualityIssue[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId, status])
+  @@map("quality_checks")
+}
+
+model QualityIssue {
+  id        String       @id @default(uuid()) @db.Uuid
+  checkId   String       @db.Uuid
+  check     QualityCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  rule      String
+  severity  String       @default("WARNING")
+  message   String       @db.Text
+  metadata  Json?
+  createdAt DateTime     @default(now())
+
+  @@map("quality_issues")
+}

@@ -1,0 +1,3 @@
+FINDSTR: /a ignored
+FINDSTR: // ignored
+^C

@@ -1,0 +1,47 @@
+{
+  "name": "@ama/api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AMA Publishing Enterprise API (NestJS)",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "nest start",
+    "lint": "eslint 'src/**/*.ts' --fix",
+    "test": "jest",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev --name init"
+  },
+  "dependencies": {
+    "@ama/ai-engine": "workspace:^",
+    "@ama/shared": "workspace:^",
+    "@nestjs/bull": "^12.0.2",
+    "@nestjs/common": "^10.3.0",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^10.3.0",
+    "@nestjs/jwt": "^12.0.5",
+    "@nestjs/passport": "^12.0.2",
+    "@nestjs/platform-express": "^10.3.0",
+    "@nestjs/swagger": "^12.0.0",
+    "@prisma/client": "5.10.0",
+    "@types/multer": "^2.3.0",
+    "bcrypt": "^6.0.0",
+    "bull": "^4.16.5",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.4",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.6",
+    "passport-jwt": "^4.0.1",
+    "reflect-metadata": "^0.2.1",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.3.0",
+    "@nestjs/schematics": "^10.0.0",
+    "@nestjs/testing": "^10.3.0",
+    "@types/node": "^20.11.0",
+    "@types/nodemailer": "^8.0.2",
+    "prisma": "5.10.0",
+    "typescript": "^5.4.0"
+  }
+}

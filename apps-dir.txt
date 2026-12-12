@@ -1,0 +1,12 @@
+ Volume in drive D has no label.
+ Volume Serial Number is 5E10-8100
+
+ Directory of D:\Auto-tool-facebook\apps
+
+12/12/2026  12:05 SA    <DIR>          .
+12/12/2026  12:05 SA    <DIR>          ..
+12/12/2026  05:58 CH    <DIR>          api
+12/12/2026  05:31 CH    <DIR>          web
+12/12/2026  05:40 CH    <DIR>          worker
+               0 File(s)              0 bytes
+               5 Dir(s)  40.835.108.864 bytes free

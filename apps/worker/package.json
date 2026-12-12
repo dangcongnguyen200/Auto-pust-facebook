@@ -1,0 +1,23 @@
+{
+  "name": "@ama/worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AMA Publishing Enterprise Worker (BullMQ)",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/src/index.js"
+  },
+  "dependencies": {
+    "@ama/ai-engine": "*",
+    "@ama/shared": "workspace:^",
+    "@prisma/client": "5.10.0",
+    "bullmq": "^5.5.0",
+    "ioredis": "^5.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.4.0"
+  }
+}
