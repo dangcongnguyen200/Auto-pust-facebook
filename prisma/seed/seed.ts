@@ -17,12 +17,16 @@ async function main() {
   const pwHash = await bcrypt.hash('Admin@123', 10);
   const user = await prisma.user.upsert({
     where: { email: 'admin@ama.local' },
-    update: {},
+    // Reseed cũng kích hoạt lại admin seed (tránh kẹt PENDING -> login 403).
+    update: { status: 'ACTIVE' },
     create: {
       email: 'admin@ama.local',
       passwordHash: pwHash,
       role: 'OWNER',
       organizationId: org.id,
+      // User.status mặc định PENDING; seed admin phải ACTIVE mới đăng nhập được.
+      status: 'ACTIVE',
+      approvedAt: new Date(),
     },
   });
   console.log('✅ User:', user.email);

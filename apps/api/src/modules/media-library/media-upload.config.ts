@@ -1,7 +1,5 @@
-import { diskStorage } from "multer";
-import * as crypto from "crypto";
+import { memoryStorage } from "multer";
 import * as path from "path";
-import * as fs from "fs";
 
 export const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
@@ -19,14 +17,6 @@ export const ALLOWED_VIDEO_TYPES = [
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
 export const MAX_VIDEO_SIZE = 200 * 1024 * 1024; // 200MB
 
-const STORAGE_ROOT = process.env["STORAGE_ROOT"] ?? "./storage";
-const IMAGES_DIR = path.join(STORAGE_ROOT, "images");
-const VIDEOS_DIR = path.join(STORAGE_ROOT, "videos");
-
-// Ensure directories exist
-fs.mkdirSync(IMAGES_DIR, { recursive: true });
-fs.mkdirSync(VIDEOS_DIR, { recursive: true });
-
 function sanitizeFilename(originalname: string): string {
   // Keep only safe characters: alphanumeric, dot, underscore, hyphen
   const sanitized = originalname.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -34,37 +24,10 @@ function sanitizeFilename(originalname: string): string {
   return sanitized.replace(/^\.+/, "").replace(/^\/+/, "");
 }
 
-function getExtensionFromMimetype(mimetype: string): string {
-  const extMap: Record<string, string> = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-    "image/gif": ".gif",
-    "video/mp4": ".mp4",
-    "video/webm": ".webm",
-    "video/quicktime": ".mov",
-  };
-  return extMap[mimetype] ?? ".bin";
-}
-
 export const multerOptions = {
-  storage: diskStorage({
-    destination: (req, file, cb) => {
-      const mime = file.mimetype.toLowerCase();
-      if (mime.startsWith("image/")) {
-        cb(null, IMAGES_DIR);
-      } else if (mime.startsWith("video/")) {
-        cb(null, VIDEOS_DIR);
-      } else {
-        cb(null, path.join(STORAGE_ROOT, "content"));
-      }
-    },
-    filename: (req, file, cb) => {
-      const ext = getExtensionFromMimetype(file.mimetype);
-      const randomName = `${crypto.randomUUID()}${ext}`;
-      cb(null, randomName);
-    },
-  }),
+  // Service đọc file.buffer (giống image upload) nên phải dùng memoryStorage;
+  // diskStorage chỉ cho file.path, buffer undefined -> 500 khi save.
+  storage: memoryStorage(),
   fileFilter: (req, file, cb) => {
     const mime = file.mimetype.toLowerCase();
     const isImage = ALLOWED_IMAGE_TYPES.includes(mime);

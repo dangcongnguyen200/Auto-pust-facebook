@@ -184,6 +184,9 @@ export class MediaLibraryService {
     collectionId?: string,
   ) {
     if (!file) throw new BadRequestException('Thiếu file upload');
+    if (!file.buffer?.length) {
+      throw new BadRequestException('File upload rỗng hoặc thiếu dữ liệu (buffer).');
+    }
 
     // Validate file type and size (defense in depth)
     const mime = file.mimetype.toLowerCase();
@@ -284,6 +287,7 @@ export class MediaLibraryService {
       .randomBytes(4)
       .toString('hex')}.${ext}`;
 
+    try {
     const saved = await this.storage.save(file.buffer, storagePath);
 
 // Check if file exists and has content before setting status
@@ -381,7 +385,7 @@ export class MediaLibraryService {
 
     await this.prisma.mediaAsset.update({
       where: { id: asset.id },
-      data: { currentVariantId: variant.id },
+      data: { currentVariantId: variant.id, status },
     });
     await this.prisma.mediaProvenance.create({
       data: {
@@ -393,6 +397,13 @@ export class MediaLibraryService {
     });
 
     return this.findOne(organizationId, asset.id);
+    } catch (err) {
+      // Không để asset kẹt GENERATING khi save/xử lý lỗi.
+      await this.prisma.mediaAsset
+        .update({ where: { id: asset.id }, data: { status: 'FAILED' } })
+        .catch(() => undefined);
+      throw err;
+    }
   }
 
   async remove(organizationId: string, id: string) {

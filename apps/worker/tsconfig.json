@@ -2,7 +2,13 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src",
+    // rootDir "." để output là dist/src/index.js, khớp script "start".
+    "rootDir": ".",
+    // tsconfig.base đặt noEmit:true (cho typecheck) -> build không ra dist.
+    "noEmit": false,
+    // Emit CommonJS để `node dist/src/index.js` chạy được (base là ESM/bundler).
+    "module": "commonjs",
+    "moduleResolution": "node",
     "types": ["node"],
     "baseUrl": ".",
     "paths": {}

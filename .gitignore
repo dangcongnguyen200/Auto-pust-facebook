@@ -6,5 +6,6 @@ dist/
 .env 
 .env.* 
 !.env.example 
-storage\ 
-_trash\ 
+storage/
+_trash/
+LogApi*.txt

@@ -14,7 +14,6 @@
     "prisma:seed": "pnpm --filter api exec prisma db seed",
     "prisma:studio": "pnpm --filter api exec prisma studio",
     "db:reset": "pnpm --filter api exec prisma migrate reset --force && pnpm --filter api exec prisma db seed",
-  "prisma:seed": "pnpm --filter api exec prisma db seed",
     "check": "pnpm -r exec tsc --noEmit && pnpm --filter web lint && pnpm exec check-links",
     "clean": "rimraf .next dist"
   },
