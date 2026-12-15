@@ -413,4 +413,79 @@ export class PublishingService {
       data: { status: 'CANCELLED' },
     });
   }
+
+  /**
+   * Create publishing job from discovered website content.
+   * Integrates website discovery into publishing flow.
+   */
+  async createPublishingJobFromDiscovered({
+    websiteId,
+    contentId,
+    userId,
+    channelId,
+  }: {
+    websiteId: string;
+    contentId: string;
+    userId: string;
+    channelId?: string;
+  }) {
+    // Verify content exists and belongs to user's organization
+    const content = await this.prisma.content.findFirst({
+      where: { id: contentId },
+      include: { organization: true },
+    });
+    if (!content) throw new NotFoundException('Không tìm thấy content');
+
+    const organizationId = content.organizationId;
+
+    // Verify website exists
+    const website = await this.prisma.externalWebsite.findFirst({
+      where: { id: websiteId, organizationId },
+    });
+    if (!website) throw new NotFoundException('Không tìm thấy website đã khám phá');
+
+    // Determine channel - use provided channel or find a default one
+    let targetChannelId = channelId;
+    if (!targetChannelId) {
+      const defaultChannel = await this.prisma.publishingChannel.findFirst({
+        where: { organizationId },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!defaultChannel) {
+        throw new BadRequestException('Không có kênh xuất bản nào để đăng nội dung');
+      }
+      targetChannelId = defaultChannel.id;
+    }
+
+    // Create publishing job with idempotency key based on content + channel
+    const idempotencyKey = `discovered-${websiteId}-${contentId}-${targetChannelId}`;
+
+    // Check for existing job with same idempotency key
+    const existing = await this.prisma.publishingJob.findFirst({
+      where: { idempotencyKey },
+    });
+    if (existing) {
+      return this.getJob(organizationId, existing.id);
+    }
+
+    const job = await this.prisma.publishingJob.create({
+      data: {
+        organizationId,
+        contentId,
+        channelId: targetChannelId,
+        idempotencyKey,
+        status: 'PENDING',
+        priority: 0,
+      },
+      include: {
+        channel: { select: { id: true, name: true, type: true, status: true } },
+        content: { select: { id: true, title: true, status: true } },
+      },
+    });
+
+    // Enqueue job for immediate publishing
+    await this.publishJob(organizationId, job.id);
+
+    return job;
+  }
 }

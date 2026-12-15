@@ -419,13 +419,20 @@ model RefreshToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  token     String    @unique
+  // Session id (jti claim inside the JWT payload). The table only stores a reference.
+  jti       String?   @unique
+  // SHA-256 hex digest of the refresh JWT. Plaintext is never stored.
+  tokenHash String?   @unique
+  // Legacy plaintext hex refresh token (sessions issued before GD2 only).
+  token     String?
   expiresAt DateTime
   revokedAt DateTime?
   userAgent String?
   ipAddress String?
   createdAt DateTime  @default(now())
 
+  @@index([userId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 

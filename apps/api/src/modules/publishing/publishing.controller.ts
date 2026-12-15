@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { PublishingService } from "./publishing.service";
+import { PublishingDestinationService } from "./publishing-destination.service";
 import { CreateChannelDto, CreateJobDto, ListJobsDto } from "./publishing.dto";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
@@ -22,7 +23,10 @@ interface ReqUser {
 @Controller("publishing")
 @UseGuards(JwtAuthGuard)
 export class PublishingController {
-  constructor(private readonly publishingService: PublishingService) {}
+  constructor(
+    private readonly publishingService: PublishingService,
+    private readonly destinationService: PublishingDestinationService,
+  ) {}
 
   @Get("channels")
   async getChannels(@CurrentUser() user: ReqUser) {
@@ -54,6 +58,14 @@ export class PublishingController {
   @Post("channels/:id/test")
   async testChannel(@Param("id") id: string, @CurrentUser() user: ReqUser) {
     return this.publishingService.testChannel(user.organizationId, id);
+  }
+
+  @Post("channels/:id/verify")
+  async verifyChannel(
+    @Param("id") id: string,
+    @CurrentUser() user: ReqUser,
+  ) {
+    return this.destinationService.verifyChannel(id, user.organizationId);
   }
 
   @Get("jobs")

@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { CsrfMiddleware } from './common/middleware/csrf.middleware';
 import { BullModule } from '@nestjs/bull';
 import { AppController } from './app.controller';
 import { PrismaModule } from './prisma.module';
@@ -24,6 +28,14 @@ import { StorageModule } from './modules/storage/storage.module';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: async () => ({
+        throttlers: [{ ttl: 60_000, limit: 100 }],
+      }),
+      inject: [ConfigService],
+    }),
     BullModule.forRoot({
       url: (process.env as { REDIS_URL?: string })['REDIS_URL'] ?? 'redis://localhost:6379',
     }),
@@ -59,6 +71,15 @@ import { StorageModule } from './modules/storage/storage.module';
     AutomationModule,
   ],
   controllers: [AppController],
-  providers: [],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    {
+      provide: 'CSRF_MIDDLEWARE',
+      useClass: CsrfMiddleware,
+    },
+  ],
 })
 export class AppModule {}

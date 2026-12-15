@@ -10,6 +10,15 @@ import { FFmpegService } from '../media-processing/ffmpeg.service';
 import { resolveStorageRoot } from '@ama/shared';
 import * as crypto from 'crypto';
 import * as path from 'path';
+import {
+  ALLOWED_IMAGE_TYPES,
+  ALLOWED_VIDEO_TYPES,
+  MAX_IMAGE_SIZE,
+  MAX_VIDEO_SIZE,
+  multerOptions,
+  validateFileSecurity,
+  validatePathSafety,
+} from './media-upload.config';
 
 @Injectable()
 export class MediaLibraryService {
@@ -175,11 +184,43 @@ export class MediaLibraryService {
     collectionId?: string,
   ) {
     if (!file) throw new BadRequestException('Thiếu file upload');
-    if (file.size > 100 * 1024 * 1024) {
-      throw new BadRequestException('Dung lượng file tối đa 100MB');
+
+    // Validate file type and size (defense in depth)
+    const mime = file.mimetype.toLowerCase();
+    const isImage = ALLOWED_IMAGE_TYPES.includes(mime);
+    const isVideo = ALLOWED_VIDEO_TYPES.includes(mime);
+
+    if (!isImage && !isVideo) {
+      throw new BadRequestException(
+        `Loại file không được hỗ trợ: ${file.mimetype}. Chỉ chấp nhận hình ảnh (jpeg, png, webp, gif) và video (mp4, webm, quicktime).`,
+      );
     }
 
-    const mime = file.mimetype.toLowerCase();
+    const maxSize = isImage ? MAX_IMAGE_SIZE : MAX_VIDEO_SIZE;
+    if (file.size > maxSize) {
+      throw new BadRequestException(
+        `File quá lớn (${Math.round(file.size / 1024 / 1024)}MB). Tối đa ${Math.round(maxSize / 1024 / 1024)}MB.`,
+      );
+    }
+
+    // Sanitize filename
+    const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '').replace(/^\/+/, '');
+
+    // Path traversal check
+    if (file.originalname.includes('..') || file.originalname.startsWith('/')) {
+      throw new BadRequestException('Tên file chứa ký tự đường dẫn không an toàn.');
+    }
+
+    // Check for executable extensions
+    const lowerName = sanitizedName.toLowerCase();
+    const dangerousExts = [
+      '.exe', '.bat', '.cmd', '.com', '.ps1', '.sh', '.js', '.vbs', '.scr',
+      '.php', '.asp', '.aspx', '.jsp', '.py', '.rb', '.pl',
+    ];
+    if (dangerousExts.some((ext) => lowerName.endsWith(ext))) {
+      throw new BadRequestException(`Không cho phép upload file thực thi: ${file.originalname}`);
+    }
+
     const type = mime.startsWith('image/')
       ? 'IMAGE'
       : mime.startsWith('video/')
@@ -188,12 +229,42 @@ export class MediaLibraryService {
           ? 'AUDIO'
           : 'DOCUMENT';
 
+    // Check if file already exists before creating asset
+    const existingAsset = await this.prisma.mediaAsset.findFirst({
+      where: {
+        organizationId,
+        title: file.originalname,
+        OR: [
+          { provenance: { source: 'upload' } },
+          { }
+        ]
+      },
+    });
+
+    if (existingAsset) {
+      // File already exists, update instead of create
+      await this.prisma.mediaAsset.update({
+        where: { id: existingAsset.id },
+        data: {
+          title: file.originalname,
+          ...(type && { type: type as never }),
+        },
+      });
+      await this.prisma.mediaProvenance.create({
+        data: {
+          assetId: existingAsset.id,
+          source: 'upload',
+          aiProvider: 'upload',
+        },
+      });
+      return this.findOne(organizationId, existingAsset.id);
+    }
+
     const asset = await this.prisma.mediaAsset.create({
       data: {
         organizationId,
         collectionId: collectionId || undefined,
         type: type as never,
-        status: 'GENERATED',
         title: file.originalname,
       },
     });
@@ -206,14 +277,24 @@ export class MediaLibraryService {
           : type === 'AUDIO'
             ? 'audio'
             : 'content';
-    const ext = file.originalname.includes('.')
-      ? file.originalname.split('.').pop()!.toLowerCase()
+    const ext = sanitizedName.includes('.')
+      ? sanitizedName.split('.').pop()!.toLowerCase()
       : 'bin';
     const storagePath = `${folder}/${new Date().getFullYear()}/${asset.id}-${crypto
       .randomBytes(4)
       .toString('hex')}.${ext}`;
 
     const saved = await this.storage.save(file.buffer, storagePath);
+
+// Check if file exists and has content before setting status
+    let fileSize = 0;
+    try {
+      const buf = await this.storage.read(storagePath);
+      fileSize = buf.length;
+    } catch {
+      // File read failed
+    }
+    const status = fileSize > 0 ? 'GENERATED' : 'FAILED';
 
     // Generate thumbnail for image or video
     let thumbPath: string | null = null;
@@ -284,7 +365,7 @@ export class MediaLibraryService {
         variantNumber: 1,
         storagePath,
         thumbnailPath: thumbPath,
-        fileName: file.originalname,
+        fileName: sanitizedName,
         mimeType: file.mimetype,
         fileSize: file.size,
         width,

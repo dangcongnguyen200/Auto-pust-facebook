@@ -17,6 +17,8 @@ import { MediaLibraryService } from './media-library.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 
+import { multerOptions } from './media-upload.config';
+
 interface ReqUser {
   userId: string;
   organizationId: string;
@@ -27,16 +29,6 @@ interface UploadedFilePayload {
   originalname: string;
   mimetype: string;
   size: number;
-}
-
-// Fix UTF-8 encoding for Vietnamese filenames
-// multer/busboy often converts UTF-8 to latin1, so we decode back
-function fixFilename(originalname: string): string {
-  try {
-    return Buffer.from(originalname, 'latin1').toString('utf8');
-  } catch {
-    return originalname;
-  }
 }
 
 @Controller('media')
@@ -81,15 +73,13 @@ export class MediaLibraryController {
   }
 
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multerOptions))
   async upload(
     @UploadedFile() file: UploadedFilePayload | undefined,
     @Body('collectionId') collectionId: string | undefined,
     @CurrentUser() user: ReqUser,
   ) {
     if (!file) throw new BadRequestException('Thiếu file upload');
-    // Fix UTF-8 filename encoding
-    file.originalname = fixFilename(file.originalname);
     return this.mediaLibraryService.upload(
       user.organizationId,
       file!,

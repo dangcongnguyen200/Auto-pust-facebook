@@ -10,7 +10,7 @@ import type { Request, Response, NextFunction } from "express";
 /**
  * Simple in-memory rate limiter (thяаve external deps).
  * - Mặc định: 120 request / phút / IP.
- * - Nhóm nhạy cảm (/auth/*): 20 request / phút / IP.
+ * - Nhóm nhạy cảm (/auth/*): 60 request / phút / IP (trước đây 20).
  */
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -20,9 +20,15 @@ export class RateLimitMiddleware implements NestMiddleware {
 
   use(req: Request, res: Response, next: NextFunction) {
     const isAuth = req.path.startsWith("/auth") && !req.path.startsWith("/auth/me");
-    const max = isAuth ? 20 : 120;
+    const max = isAuth ? 60 : 120;
     const windowMs = 60_000;
-    const key = `${isAuth ? "auth" : "api"}:${req.ip ?? "unknown"}`;
+    // Sau Next.js proxy mọi request tới từ 127.0.0.1 → phải dùng IP client
+    // từ x-forwarded-for, nếu không TẤT CẢ người dùng chung 1 bucket.
+    const xff = (req.headers["x-forwarded-for"] as string | undefined)
+      ?.split(",")[0]
+      .trim();
+    const ip = xff || req.ip || req.socket?.remoteAddress || "unknown";
+    const key = `${isAuth ? "auth" : "api"}:${ip}`;
     const now = Date.now();
 
     let bucket = buckets.get(key);

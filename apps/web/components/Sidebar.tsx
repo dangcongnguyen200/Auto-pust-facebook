@@ -1,4 +1,5 @@
 "use client";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -50,6 +51,17 @@ const ICON_MAP: Record<string, React.ElementType> = {
   "⚡": Zap,
   "✅": ShieldCheck,
   "📋": LayoutList,
+};
+
+const hrefToIcon = (href: string) =>
+  MENU_GROUPS.flatMap((g) => g.items).find((i) => i.href === href)?.icon;
+
+/** Icon cho 1 href (dùng chung cho Sidebar / BottomNav) */
+export const NavIcon = ({ href }: { href: string }) => {
+  const key = hrefToIcon(href);
+  const Icon = key ? ICON_MAP[key] : undefined;
+  if (Icon) return <Icon className="w-[18px] h-[18px]" aria-hidden />;
+  return <span aria-hidden>{key ?? "•"}</span>;
 };
 
 const MENU_GROUPS: {
@@ -164,7 +176,7 @@ export default function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 flex flex-col gap-1 p-3 overflow-y-auto">
+      <nav className="flex-1 flex flex-col gap-1 p-3 overflow-y-auto" aria-label="Main navigation">
         {MENU_GROUPS.map((group) => (
           <div key={group.label}>
             {!collapsed && (
@@ -188,7 +200,9 @@ export default function Sidebar() {
                         : "text-[var(--text-2)] hover:bg-[var(--surface-3)] hover:text-[var(--text-1)]"
                     } ${collapsed ? "justify-center" : ""}`}
                   >
-                    <span className="text-base shrink-0">{item.icon}</span>
+                    <span className="shrink-0 grid place-items-center">
+                      <NavIcon href={item.href} />
+                    </span>
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </Link>
                 );

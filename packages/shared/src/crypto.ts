@@ -5,10 +5,10 @@ import * as path from 'path';
 const ENC_PREFIX = 'enc:v1:';
 
 function deriveKey(): Buffer {
-  const raw =
-    (process.env as Record<string, string | undefined>)['ENCRYPTION_KEY'] ??
-    (process.env as Record<string, string | undefined>)['JWT_SECRET'] ??
-    'ama-default-dev-key-change-in-prod';
+  const raw = (process.env as Record<string, string | undefined>)['ENCRYPTION_KEY'];
+  if (!raw) {
+    throw new Error('ENCRYPTION_KEY is required in environment variables. Set ENCRYPTION_KEY in .env production.');
+  }
   return crypto.createHash('sha256').update(raw).digest();
 }
 

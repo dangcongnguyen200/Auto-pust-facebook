@@ -184,7 +184,7 @@ export default function DashboardPage() {
         </div>
         <div className="flex-1" />
         <Link
-          href="/analytics"
+          href="/monitoring"
           className="text-xs text-[var(--primary-600)] hover:underline"
         >
           Xem báo cáo chi tiết →

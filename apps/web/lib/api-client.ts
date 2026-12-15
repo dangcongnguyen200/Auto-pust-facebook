@@ -11,9 +11,24 @@ export class ApiError extends Error {
 
 const BASE = "/api"; // Next.js rewrite → http://localhost:3001
 
+/**
+ * Access token: giữ trong bộ nhớ (module scope) — không persist vì refresh
+ * token đã nằm trong httpOnly cookie. Nhưng PHẢI đọc lại được để gắn
+ * Authorization header cho các request sau khi login / sau khi refresh.
+ */
+let accessToken: string | null = null;
+
 export function getAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("accessToken");
+  if (typeof window === "undefined") return accessToken;
+  if (!accessToken) {
+    // fallback cho phiên cũ dùng localStorage strategy
+    try {
+      accessToken = localStorage.getItem("accessToken");
+    } catch {
+      accessToken = null;
+    }
+  }
+  return accessToken;
 }
 
 export function getRefreshToken(): string | null {
@@ -21,36 +36,56 @@ export function getRefreshToken(): string | null {
   return localStorage.getItem("refreshToken");
 }
 
-export function setTokens(accessToken: string, refreshToken: string) {
-  localStorage.setItem("accessToken", accessToken);
-  localStorage.setItem("refreshToken", refreshToken);
+export function setTokens(token: string, _refreshToken?: string) {
+  accessToken = token;
+  // Refresh token do backend set trong httpOnly cookie; không lưu ở client.
 }
 
 export function clearTokens() {
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("refreshToken");
+  accessToken = null;
+  try {
+    localStorage.removeItem("accessToken");
+  } catch {
+    // ignore
+  }
 }
 
-/** Gọi refresh endpoint; trả token mới hoặc null nếu fail */
+/** Gọi refresh endpoint khi access token hết hạn */
+/**
+ * Single-flight refresh: nhiều request cùng 401 chỉ gọi /auth/refresh MỘT lần.
+ * Nếu không, refresh token rotation sẽ thu hồi phiên (bị coi là dùng lại token cũ).
+ */
+let refreshPromise: Promise<string | null> | null = null;
+
+/** Đang chuyển hướng về /login — tránh dội nhiều lần redirect. */
+let redirecting = false;
+
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
-  try {
-    const res = await fetch(`${BASE}/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      accessToken: string;
-      refreshToken: string;
-    };
-    setTokens(data.accessToken, data.refreshToken);
-    return data.accessToken;
-  } catch {
-    return null;
-  }
+  // HttpOnly cookie strategy: refresh token sent automatically via credentials: 'include'
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${BASE}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        // Refresh token nằm trong httpOnly cookie; body rỗng là hợp lệ.
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        accessToken: string;
+        refreshToken?: string;
+      };
+      setTokens(data.accessToken, data.refreshToken);
+      return data.accessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
 }
 
 async function request<T>(
@@ -58,14 +93,22 @@ async function request<T>(
   options: RequestInit = {},
   retry = true,
 ): Promise<T> {
+  const token = getAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers as Record<string, string> | undefined),
   };
-  const token = getAccessToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  // HttpOnly cookie strategy: cookie tự gửi tự động qua credentials: 'include'
+  // LocalStorage strategy: uncomment dòng dưới và comment credentials
+  const optionsWithCreds = {
+    ...options,
+    credentials: "include" as const, // HttpOnly cookie strategy
+    // credentials: "omit" as const, // LocalStorage strategy
+  };
+
+  const res = await fetch(`${BASE}${path}`, { ...optionsWithCreds, headers });
 
   // Access token hết hạn → thử refresh 1 lần rồi gọi lại
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
@@ -74,7 +117,17 @@ async function request<T>(
       return request<T>(path, options, false);
     }
     clearTokens();
-    if (typeof window !== "undefined") window.location.href = "/login";
+    // Chỉ redirect 1 lần: nếu không, nhiều request cùng 401 sẽ dội
+    // hàng loạt profile load + /auth/me, vượt rate-limit và lặp mãi.
+    if (typeof window !== "undefined" && !redirecting) {
+      redirecting = true;
+      const here = window.location.pathname;
+      if (!here.startsWith("/login") && !here.startsWith("/register")) {
+        window.location.href = "/login";
+      } else {
+        redirecting = false;
+      }
+    }
     throw new ApiError(401, "Phiên đã hết hạn", null);
   }
 

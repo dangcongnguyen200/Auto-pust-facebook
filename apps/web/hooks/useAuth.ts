@@ -1,12 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  apiClient,
-  getAccessToken,
-  setTokens,
-  clearTokens,
-} from "@/lib/api-client";
+import { apiClient, setTokens, clearTokens } from "@/lib/api-client";
 
 export interface AuthUser {
   userId: string;
@@ -19,12 +14,10 @@ export const useAuth = () => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Access token nằm trong memory của api-client (không persist) nên
+  // KHÔNG được dừng sớm theo getAccessToken() — luôn thử /auth/me,
+  // api-client sẽ tự gọi /auth/refresh bằng httpOnly cookie.
   const loadUser = useCallback(async () => {
-    if (!getAccessToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const data = await apiClient.get<AuthUser>("/auth/me");
       setUser(data);
@@ -45,6 +38,8 @@ export const useAuth = () => {
       accessToken: string;
       refreshToken: string;
     }>("/auth/login", { email, password });
+    // Store refresh token in httpOnly cookie (set by backend)
+    // Access token kept in memory only
     setTokens(data.accessToken, data.refreshToken);
     setUser(data.user);
     return data.user;
@@ -64,13 +59,14 @@ export const useAuth = () => {
   );
 
   const logout = useCallback(async () => {
-    const refreshToken = localStorage.getItem("refreshToken");
-    try {
-      if (refreshToken) await apiClient.post("/auth/logout", { refreshToken });
-    } catch {
-      // ignore — clear local regardless
-    }
+    // Clear memory token
     clearTokens();
+    // Call backend để thu hồi refresh token + xoá cookie
+    try {
+      await apiClient.post("/auth/logout", {});
+    } catch {
+      // ignore — vẫn đăng xuất local
+    }
     setUser(null);
     window.location.href = "/login";
   }, []);
