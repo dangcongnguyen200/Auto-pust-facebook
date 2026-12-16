@@ -12,13 +12,14 @@ import {
   pickProxy,
   decryptSecret,
   resolveStorageRoot,
+  pickAutoTopic,
 } from '@ama/shared';
 import { PrismaClient, ContentStatus, MediaStatus } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import {
-  generateImagePollinations,
+  generateImageWithFallback,
   addWatermark,
   runFfmpeg,
   probeVideo,
@@ -101,7 +102,7 @@ const redisAuthInfo = process.env['REDIS_URL']
   : `${process.env['REDIS_HOST'] ?? '127.0.0.1'}:${process.env['REDIS_PORT'] ?? 6379}`;
 
 console.log('[worker] ✅ Worker starting...');
-console.log(`[worker] 📦 Queues: content.generate, image.generate, video.generate, video.fromImages, video.toImage, publishing.publish, quality.check`);
+console.log(`[worker] 📦 Queues: content.generate, image.generate, video.generate, video.fromImages, video.toImage, publishing.publish, quality.check, creative.pipeline`);
 console.log(`[worker] 🔴 Redis: ${redisAuthInfo}`);
 console.log(`[worker] 💾 Storage root: ${STORAGE_ROOT}`);
 
@@ -449,20 +450,22 @@ const imageGenerateWorker = new Worker(
 
       const count = Math.min(variantsCount ?? 2, 4);
       const baseSeed = crypto.randomInt(1, 1_000_000);
+      let lastImageProvider: { provider: string; model: string; isMock: boolean; fallbackReason?: string } | null = null;
       for (let i = 1; i <= count; i++) {
         const dir = path.join(STORAGE_ROOT, 'images', mediaAssetId);
         fs.mkdirSync(dir, { recursive: true });
         const fileName = `variant-${i}-${crypto.randomBytes(3).toString('hex')}.jpg`;
         const filePath = path.join(dir, fileName);
 
-        const buf = await generateImagePollinations(
+        const generated = await generateImageWithFallback(
           prompt,
           imgW,
           imgH,
           baseSeed + i * 1000,
           process.env['IMAGE_FREE_MODEL'] ?? 'flux',
         );
-        fs.writeFileSync(filePath, buf);
+        fs.writeFileSync(filePath, generated.buf);
+        lastImageProvider = generated;
 
         try {
           await addWatermark(filePath, 'AMA');
@@ -487,8 +490,11 @@ const imageGenerateWorker = new Worker(
             width: imgW,
             height: imgH,
             format: 'jpg',
-            aiProvider: 'pollinations',
-            aiModel: process.env['IMAGE_FREE_MODEL'] ?? 'flux',
+            aiProvider: lastImageProvider?.provider ?? 'pollinations',
+            aiModel: lastImageProvider?.model ?? (process.env['IMAGE_FREE_MODEL'] ?? 'flux'),
+            metadata: lastImageProvider?.isMock
+              ? { isMock: true, fallbackReason: lastImageProvider.fallbackReason ?? null }
+              : undefined,
           },
         });
       }
@@ -497,10 +503,10 @@ const imageGenerateWorker = new Worker(
         where: { assetId: mediaAssetId },
         create: {
           assetId: mediaAssetId,
-          source: 'ai',
+          source: lastImageProvider?.isMock ? 'mock' : 'ai',
           prompt,
-          aiProvider: 'pollinations',
-          aiModel: process.env['IMAGE_FREE_MODEL'] ?? 'flux',
+          aiProvider: lastImageProvider?.provider ?? 'pollinations',
+          aiModel: lastImageProvider?.model ?? (process.env['IMAGE_FREE_MODEL'] ?? 'flux'),
         },
         update: { prompt },
       });
@@ -522,7 +528,7 @@ const imageGenerateWorker = new Worker(
           organizationId,
           type: 'IMAGE_GENERATED',
           title: 'Đã tạo ảnh AI',
-          message: `Đã tạo xong ${count} biến thể ảnh (${imgW}x${imgH}).`,
+          message: `Đã tạo xong ${count} biến thể ảnh (${imgW}x${imgH})${lastImageProvider?.isMock ? ' — ảnh MOCK placeholder vì provider ảnh không dùng được' : ''}.`,
           resourceType: 'media',
           resourceId: mediaAssetId,
         });
@@ -908,17 +914,33 @@ const videoGenerateWorker = new Worker(
 
       const sceneInputs: { path: string; duration: number; textOverlay?: string }[] = [];
       const baseSeed = crypto.randomInt(1, 1_000_000);
+      const videoMock = (process.env['VIDEO_PROVIDER'] ?? '').toLowerCase() === 'mock';
+      let sceneProvider = 'pollinations+ffmpeg';
+      let sceneModel = process.env['IMAGE_FREE_MODEL'] ?? 'flux';
       for (let i = 0; i < sceneSpecs.length; i++) {
         const s = sceneSpecs[i];
         const imgPath = path.join(framesDir, `scene-${i + 1}.jpg`);
-        const buf = await generateImagePollinations(
-          s.prompt || prompt,
-          w,
-          h,
-          baseSeed + i * 7777,
-          process.env['IMAGE_FREE_MODEL'] ?? 'flux',
-        );
-        fs.writeFileSync(imgPath, buf);
+        const prevImageProvider = process.env['IMAGE_PROVIDER'];
+        if (videoMock) process.env['IMAGE_PROVIDER'] = 'mock';
+        try {
+          const generated = await generateImageWithFallback(
+            s.prompt || prompt,
+            w,
+            h,
+            baseSeed + i * 7777,
+            process.env['IMAGE_FREE_MODEL'] ?? 'flux',
+          );
+          fs.writeFileSync(imgPath, generated.buf);
+          if (generated.isMock) {
+            sceneProvider = 'mock-ffmpeg';
+            sceneModel = 'placeholder-gradient';
+          }
+        } finally {
+          if (videoMock) {
+            if (prevImageProvider === undefined) delete process.env['IMAGE_PROVIDER'];
+            else process.env['IMAGE_PROVIDER'] = prevImageProvider;
+          }
+        }
         sceneInputs.push({
           path: imgPath,
           duration: s.duration ?? 5,
@@ -957,8 +979,8 @@ const videoGenerateWorker = new Worker(
           fps: targetFps,
           codec: 'h264',
           bitrate: Math.round((stat.size * 8) / Math.max(1, rendered.totalDuration)),
-          aiProvider: 'pollinations+ffmpeg',
-          aiModel: process.env['IMAGE_FREE_MODEL'] ?? 'flux',
+          aiProvider: sceneProvider,
+          aiModel: sceneModel,
         },
       });
 
@@ -966,10 +988,10 @@ const videoGenerateWorker = new Worker(
         where: { assetId },
         create: {
           assetId,
-          source: 'ai+ffmpeg',
+          source: sceneProvider === 'mock-ffmpeg' ? 'mock' : 'ai+ffmpeg',
           prompt,
-          aiProvider: 'pollinations+ffmpeg',
-          aiModel: process.env['IMAGE_FREE_MODEL'] ?? 'flux',
+          aiProvider: sceneProvider,
+          aiModel: sceneModel,
         },
         update: { prompt },
       });
@@ -1597,6 +1619,22 @@ const publishingPublishWorker = new Worker(
         await new Promise((r) => setTimeout(r, 800));
         externalId = `mock-${crypto.randomBytes(6).toString('hex')}`;
         url = `https://mock.example.com/mock/${externalId}`;
+      } else if (pubJob.channel.type === 'facebook_group_mock') {
+        // Facebook Group: Graph API bên thứ ba bị Meta thu hẹp/rất hạn chế.
+        // Mock executor chỉ chứng minh scheduler đến giờ kích hoạt;
+        // đăng thật cần browser-agent trên phiên của chính người dùng
+        // hoặc bán tự động có duyệt, tuân thủ điều khoản nền tảng.
+        await new Promise((r) => setTimeout(r, 500));
+        externalId = `group-mock-${crypto.randomBytes(6).toString('hex')}`;
+        url = `https://mock.example.com/facebook-group/${externalId}`;
+      } else if (pubJob.channel.type === 'classified_mock') {
+        // Web rao vặt/marketplace kiểu Chợ Tốt: CHỈ gửi mock.
+        // Đăng thật cần API chính thức hoặc browser-agent trên phiên
+        // đăng nhập của chính người dùng, tuân thủ điều khoản nền tảng;
+        // không bypass captcha/chống bot, không spam đăng trùng.
+        await new Promise((r) => setTimeout(r, 800));
+        externalId = `listing-mock-${crypto.randomBytes(6).toString('hex')}`;
+        url = `https://mock.example.com/listing/${externalId}`;
       } else {
         throw new Error(`Chưa hỗ trợ đăng thực tế cho kênh loại "${pubJob.channel.type}"`);
       }
@@ -1617,7 +1655,7 @@ const publishingPublishWorker = new Worker(
           jobId: publishingJobId,
           externalId,
           url,
-          response: { ok: true, cleaned: cleaned.changed, channelType: pubJob.channel.type } as object,
+          response: { ok: true, cleaned: cleaned.changed, channelType: pubJob.channel.type, isMock: pubJob.channel.type.includes('mock'), executor: pubJob.channel.type.includes('mock') ? 'mock' : 'real' } as object,
         },
       });
       await createNotification({
@@ -1762,6 +1800,561 @@ qualityCheckWorker.on('error', (err) =>
   console.error('❌ Quality worker error:', err),
 );
 
+
+// ============================================================
+// Worker 8: Queue 'creative.pipeline'
+// Điều phối 6 chức năng AI Creative Studio thành dây chuyền:
+// Content Studio -> Image Studio -> Image to Video
+// -> Video to Image (thumbnail) -> Media Library -> Publishing chờ duyệt.
+// Mỗi khâu tái dùng queue/module sẵn có và chờ trạng thái trong DB.
+// ============================================================
+const pipelineContentQueue = new Queue('content.generate', { connection });
+const pipelineImageQueue = new Queue('image.generate', { connection });
+const pipelineVideoQueue = new Queue('video.fromImages', { connection });
+const pipelineExtractQueue = new Queue('video.toImage', { connection });
+
+const PIPELINE_ASPECT: Record<string, { width: number; height: number }> = {
+  '1:1': { width: 1024, height: 1024 },
+  '16:9': { width: 1280, height: 720 },
+  '9:16': { width: 720, height: 1280 },
+  '4:5': { width: 896, height: 1120 },
+  '4:3': { width: 1024, height: 768 },
+  '3:4': { width: 768, height: 1024 },
+};
+
+async function pipelineWait<T>(
+  label: string,
+  check: () => Promise<T | null>,
+  timeoutMs = 300_000,
+): Promise<T> {
+  const started = Date.now();
+  for (;;) {
+    const result = await check();
+    if (result) return result;
+    if (Date.now() - started > timeoutMs) {
+      throw new Error(`Pipeline timeout ở khâu ${label} sau ${Math.round(timeoutMs / 1000)}s`);
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+type PipelineStep = {
+  step: string;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
+  detail?: unknown;
+  at: string;
+};
+
+const creativePipelineWorker = new Worker(
+  'creative.pipeline',
+  async (job) => {
+    const data = job.data as {
+      scheduled?: boolean;
+      contentId?: string;
+      organizationId: string;
+      userId?: string;
+      brandId?: string;
+      campaignId?: string;
+      topicPool?: string[];
+      channelId?: string;
+      aspectRatio?: string;
+      withImage?: boolean;
+      withVideo?: boolean;
+      withThumbnail?: boolean;
+      createPublishingJob?: boolean;
+    };
+    const organizationId = data.organizationId;
+    const aspectRatio = data.aspectRatio ?? '9:16';
+    const dims = PIPELINE_ASPECT[aspectRatio] ?? PIPELINE_ASPECT['9:16'];
+    const steps: PipelineStep[] = [];
+    let contentId = data.contentId;
+
+    const record = async (
+      step: string,
+      status: PipelineStep['status'],
+      detail?: unknown,
+    ) => {
+      steps.push({ step, status, detail, at: new Date().toISOString() });
+      if (!contentId) return;
+      const current = await prisma.content.findUnique({
+        where: { id: contentId },
+        select: { aiMetadata: true },
+      });
+      const metadata = ((current?.aiMetadata ?? {}) as Record<string, unknown>) || {};
+      const pipeline = ((metadata['pipeline'] ?? {}) as Record<string, unknown>) || {};
+      await prisma.content.update({
+        where: { id: contentId },
+        data: {
+          aiMetadata: {
+            ...metadata,
+            pipeline: {
+              ...pipeline,
+              status:
+                status === 'FAILED'
+                  ? 'FAILED'
+                  : step === 'publishing' && status === 'COMPLETED'
+                    ? 'COMPLETED'
+                    : 'RUNNING',
+              steps,
+              updatedAt: new Date().toISOString(),
+            },
+          } as object,
+        },
+      });
+    };
+
+    try {
+      // Khâu 0 (lịch tự động): tự chọn chủ đề + tạo content, không cần người dùng.
+      if (!contentId) {
+        const brand = data.brandId
+          ? await prisma.brand.findFirst({
+              where: { id: data.brandId, organizationId },
+            })
+          : await prisma.brand.findFirst({
+              where: { organizationId },
+              orderBy: { createdAt: 'asc' },
+            });
+        const recent = await prisma.content.findMany({
+          where: { organizationId, ...(brand ? { brandId: brand.id } : {}) },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: { title: true },
+        });
+        const picked = pickAutoTopic({
+          brand,
+          topicPool: data.topicPool,
+          recentTitles: recent.map((r) => r.title),
+        });
+        const created = await prisma.content.create({
+          data: {
+            organizationId,
+            userId: data.userId,
+            brandId: brand?.id,
+            campaignId: data.campaignId || undefined,
+            title: picked.title,
+            prompt: picked.prompt,
+            status: 'DRAFT',
+            aiMetadata: {
+              pipeline: {
+                status: 'RUNNING',
+                scheduled: true,
+                topic: picked.topic,
+                angle: picked.angle,
+                topicSource: picked.source,
+                imagePrompt: picked.imagePrompt,
+                steps: [],
+              },
+            } as object,
+          },
+        });
+        contentId = created.id;
+        data.brandId = brand?.id;
+        await record('auto-topic', 'COMPLETED', {
+          topic: picked.topic,
+          angle: picked.angle,
+          topicSource: picked.source,
+        });
+      }
+
+      const content = await prisma.content.findUnique({ where: { id: contentId } });
+      if (!content) throw new Error(`Content ${contentId} không tồn tại`);
+      const metadata = ((content.aiMetadata ?? {}) as Record<string, unknown>) || {};
+      const pipelineMeta = ((metadata['pipeline'] ?? {}) as Record<string, unknown>) || {};
+      const imagePrompt =
+        (pipelineMeta['imagePrompt'] as string) ||
+        `Ảnh minh họa bài đăng Facebook: ${content.title}`;
+
+      // Khâu 1: Content Studio viết bài.
+      await record('content', 'RUNNING');
+      await pipelineContentQueue.add(
+        'generate',
+        {
+          contentId,
+          organizationId,
+          brandId: data.brandId ?? content.brandId ?? undefined,
+          prompt: content.prompt,
+          variantsCount: 1,
+          temperature: 0.7,
+        },
+        { attempts: 2, backoff: { type: 'exponential', delay: 3000 } },
+      );
+      const written = await pipelineWait('content', async () => {
+        const c = await prisma.content.findUnique({
+          where: { id: contentId },
+          include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
+        });
+        if (!c) throw new Error('Content biến mất trong lúc pipeline chạy');
+        if (c.status === 'FAILED') throw new Error('Content Studio viết bài thất bại');
+        return c.status === 'GENERATED' && c.versions[0] ? c : null;
+      });
+      const version = written.versions[0];
+      await record('content', 'COMPLETED', {
+        versionId: version.id,
+        provider: version.aiProvider,
+        model: version.aiModel,
+        isMock: version.aiProvider === 'mock',
+        bodyChars: version.body.length,
+      });
+
+      // Khâu 2: Image Studio sinh ảnh minh họa -> Media Library.
+      let imageAssetId: string | undefined;
+      if (data.withImage ?? true) {
+        await record('image', 'RUNNING');
+        const asset = await prisma.mediaAsset.create({
+          data: {
+            organizationId,
+            brandId: data.brandId ?? content.brandId ?? undefined,
+            type: 'IMAGE',
+            status: 'GENERATING',
+            title: `Ảnh minh họa: ${content.title}`.slice(0, 120),
+            prompt: imagePrompt,
+            tags: ['creative-pipeline'],
+          },
+        });
+        imageAssetId = asset.id;
+        await pipelineImageQueue.add(
+          'generate',
+          {
+            mediaAssetId: asset.id,
+            organizationId,
+            prompt: imagePrompt,
+            variantsCount: 1,
+            aspectRatio,
+            width: dims.width,
+            height: dims.height,
+          },
+          { attempts: 2, backoff: { type: 'exponential', delay: 3000 } },
+        );
+        const image = await pipelineWait('image', async () => {
+          const a = await prisma.mediaAsset.findUnique({
+            where: { id: asset.id },
+            include: { variants: true },
+          });
+          if (!a) throw new Error('Image asset biến mất trong lúc pipeline chạy');
+          if (a.status === 'FAILED') throw new Error('Image Studio tạo ảnh thất bại');
+          return a.status === 'GENERATED' && a.variants.length > 0 ? a : null;
+        });
+        const variant =
+          image.variants.find((v) => v.id === image.currentVariantId) ??
+          image.variants[0];
+        await prisma.mediaUsage.upsert({
+          where: {
+            mediaAssetId_contentId_role: {
+              mediaAssetId: image.id,
+              contentId,
+              role: 'hero',
+            },
+          },
+          create: { mediaAssetId: image.id, contentId, role: 'hero' },
+          update: {},
+        });
+        await record('image', 'COMPLETED', {
+          assetId: image.id,
+          provider: variant.aiProvider,
+          model: variant.aiModel,
+          isMock: (variant.aiProvider ?? '').includes('mock'),
+          storagePath: variant.storagePath,
+        });
+      } else {
+        await record('image', 'SKIPPED');
+      }
+
+      // Khâu 3: Image to Video (Video Studio) render video từ ảnh.
+      let videoAssetId: string | undefined;
+      if ((data.withVideo ?? true) && imageAssetId) {
+        await record('video', 'RUNNING');
+        const image = await prisma.mediaAsset.findUnique({
+          where: { id: imageAssetId },
+          include: { variants: true },
+        });
+        const imageVariant =
+          image?.variants.find((v) => v.id === image.currentVariantId) ??
+          image?.variants[0];
+        if (!image || !imageVariant) throw new Error('Ảnh minh họa chưa sẵn sàng để làm video');
+        const video = await prisma.mediaAsset.create({
+          data: {
+            organizationId,
+            brandId: data.brandId ?? content.brandId ?? undefined,
+            type: 'VIDEO',
+            status: 'GENERATING',
+            title: `Video: ${content.title}`.slice(0, 120),
+            prompt: `Image-to-Video từ ảnh minh họa của bài "${content.title}"`,
+            tags: ['creative-pipeline'],
+          },
+        });
+        videoAssetId = video.id;
+        await pipelineVideoQueue.add(
+          'fromImages',
+          {
+            assetId: video.id,
+            organizationId,
+            images: [{ assetId: image.id, storagePath: imageVariant.storagePath }],
+            durations: [5],
+            motions: ['zoom_in'],
+            transition: 'none',
+            transitionDuration: 0,
+            width: dims.width,
+            height: dims.height,
+            textOverlay: content.title.slice(0, 60),
+            textPosition: 'bottom',
+            textColor: 'white',
+          },
+          { attempts: 2, backoff: { type: 'exponential', delay: 3000 } },
+        );
+        const rendered = await pipelineWait('video', async () => {
+          const a = await prisma.mediaAsset.findUnique({
+            where: { id: video.id },
+            include: { variants: true },
+          });
+          if (!a) throw new Error('Video asset biến mất trong lúc pipeline chạy');
+          if (a.status === 'FAILED') throw new Error('Image to Video render thất bại');
+          return a.status === 'GENERATED' && a.variants.length > 0 ? a : null;
+        });
+        const variant =
+          rendered.variants.find((v) => v.id === rendered.currentVariantId) ??
+          rendered.variants[0];
+        await prisma.mediaUsage.upsert({
+          where: {
+            mediaAssetId_contentId_role: {
+              mediaAssetId: rendered.id,
+              contentId,
+              role: 'video',
+            },
+          },
+          create: { mediaAssetId: rendered.id, contentId, role: 'video' },
+          update: {},
+        });
+        await record('video', 'COMPLETED', {
+          assetId: rendered.id,
+          provider: variant.aiProvider,
+          storagePath: variant.storagePath,
+          thumbnailPath: variant.thumbnailPath,
+          duration: variant.duration,
+          fileSize: variant.fileSize,
+        });
+      } else {
+        await record('video', 'SKIPPED', {
+          reason: imageAssetId ? 'withVideo=false' : 'không có ảnh minh họa',
+        });
+      }
+
+      // Khâu 4: Video to Image trích thumbnail -> Media Library.
+      if ((data.withThumbnail ?? true) && videoAssetId) {
+        await record('thumbnail', 'RUNNING');
+        const extractJob = await prisma.extractJob.create({
+          data: {
+            assetId: videoAssetId,
+            method: 'INTERVAL',
+            config: { interval: 2, maxFrames: 3, startTime: 0, format: 'jpg' } as object,
+            status: 'PENDING',
+          },
+        });
+        await pipelineExtractQueue.add(
+          'extract',
+          {
+            extractJobId: extractJob.id,
+            assetId: videoAssetId,
+            organizationId,
+            method: 'INTERVAL',
+            interval: 2,
+            maxFrames: 3,
+            startTime: 0,
+            endTime: null,
+            format: 'jpg',
+          },
+          { attempts: 2, backoff: { type: 'exponential', delay: 3000 } },
+        );
+        const frames = await pipelineWait('thumbnail', async () => {
+          const j = await prisma.extractJob.findUnique({ where: { id: extractJob.id } });
+          if (!j) throw new Error('Extract job biến mất trong lúc pipeline chạy');
+          if (j.status === 'FAILED') {
+            throw new Error(`Video to Image thất bại: ${j.error ?? 'không rõ lỗi'}`);
+          }
+          if (j.status !== 'COMPLETED') return null;
+          const rows = await prisma.videoFrame.findMany({
+            where: { jobId: extractJob.id },
+            orderBy: { frameNumber: 'asc' },
+          });
+          return rows.length > 0 ? rows : null;
+        });
+        const frame = frames[Math.min(1, frames.length - 1)];
+        await prisma.videoFrame.update({
+          where: { id: frame.id },
+          data: { selected: true },
+        });
+        const thumb = await prisma.mediaAsset.create({
+          data: {
+            organizationId,
+            brandId: data.brandId ?? content.brandId ?? undefined,
+            type: 'IMAGE',
+            status: 'GENERATED',
+            title: `Thumbnail: ${content.title}`.slice(0, 120),
+            prompt: `Frame từ video ${videoAssetId} @ ${frame.timestamp.toFixed(1)}s`,
+            tags: ['creative-pipeline', 'thumbnail'],
+          },
+        });
+        const thumbVariant = await prisma.mediaVariant.create({
+          data: {
+            mediaAssetId: thumb.id,
+            variantNumber: 1,
+            storagePath: frame.storagePath,
+            fileName: `thumbnail-${frame.frameNumber}.jpg`,
+            mimeType: 'image/jpeg',
+            fileSize: frame.fileSize,
+            width: frame.width,
+            height: frame.height,
+            format: 'jpg',
+            aiProvider: 'ffmpeg-extract',
+            aiModel: 'video-frame',
+          },
+        });
+        await prisma.mediaAsset.update({
+          where: { id: thumb.id },
+          data: { currentVariantId: thumbVariant.id },
+        });
+        await prisma.videoFrame.update({
+          where: { id: frame.id },
+          data: { convertedAssetId: thumb.id },
+        });
+        await prisma.mediaUsage.upsert({
+          where: {
+            mediaAssetId_contentId_role: {
+              mediaAssetId: thumb.id,
+              contentId,
+              role: 'thumbnail',
+            },
+          },
+          create: { mediaAssetId: thumb.id, contentId, role: 'thumbnail' },
+          update: {},
+        });
+        await record('thumbnail', 'COMPLETED', {
+          assetId: thumb.id,
+          frameId: frame.id,
+          storagePath: frame.storagePath,
+          framesExtracted: frames.length,
+        });
+      } else {
+        await record('thumbnail', 'SKIPPED', {
+          reason: videoAssetId ? 'withThumbnail=false' : 'không có video',
+        });
+      }
+
+      // Khâu 5: Quality check trước khi chờ duyệt.
+      await record('quality', 'RUNNING');
+      const check = await prisma.qualityCheck.create({
+        data: { organizationId, contentId, status: 'PENDING' },
+      });
+      await qualityQueue.add('check', { checkId: check.id });
+      const quality = await pipelineWait(
+        'quality',
+        async () => {
+          const c = await prisma.qualityCheck.findUnique({
+            where: { id: check.id },
+            include: { issues: true },
+          });
+          if (!c) throw new Error('Quality check biến mất trong lúc pipeline chạy');
+          return c.status === 'PASSED' || c.status === 'FAILED' ? c : null;
+        },
+        120_000,
+      );
+      await record('quality', 'COMPLETED', {
+        checkId: quality.id,
+        status: quality.status,
+        score: quality.score,
+        issues: quality.issues.map((i) => i.rule),
+      });
+
+      // Khâu 6: Publishing job chờ duyệt (không tự đăng khi chưa duyệt).
+      await prisma.content.update({
+        where: { id: contentId },
+        data: { status: 'NEEDS_REVIEW' },
+      });
+      if (data.createPublishingJob ?? true) {
+        const channel = data.channelId
+          ? await prisma.publishingChannel.findFirst({
+              where: { id: data.channelId, organizationId },
+            })
+          : await prisma.publishingChannel.findFirst({
+              where: { organizationId, type: 'mock' },
+              orderBy: { createdAt: 'asc' },
+            });
+        if (channel) {
+          const existing = await prisma.publishingJob.findFirst({
+            where: {
+              organizationId,
+              contentId,
+              channelId: channel.id,
+              status: { in: ['PENDING', 'PROCESSING'] },
+            },
+          });
+          const pubJob =
+            existing ??
+            (await prisma.publishingJob.create({
+              data: {
+                organizationId,
+                contentId,
+                channelId: channel.id,
+                status: 'PENDING',
+                idempotencyKey: `creative-pipeline-${contentId}-${channel.id}`,
+              },
+            }));
+          await record('publishing', 'COMPLETED', {
+            publishingJobId: pubJob.id,
+            channelId: channel.id,
+            channelType: channel.type,
+            status: pubJob.status,
+            note: 'Chờ duyệt, chưa đăng',
+          });
+        } else {
+          await record('publishing', 'COMPLETED', {
+            publishingJobId: null,
+            note: 'Chưa có kênh đăng (kể cả mock), bài ở trạng thái NEEDS_REVIEW',
+          });
+        }
+      } else {
+        await record('publishing', 'COMPLETED', {
+          publishingJobId: null,
+          note: 'createPublishingJob=false, bài ở trạng thái NEEDS_REVIEW',
+        });
+      }
+
+      await createNotification({
+        organizationId,
+        type: 'CREATIVE_PIPELINE_DONE',
+        title: 'Pipeline sáng tạo hoàn tất, chờ duyệt',
+        message: `Bài "${content.title}" đã có nội dung, ảnh/video/thumbnail trong Media Library và đang chờ duyệt.`,
+        resourceType: 'content',
+        resourceId: contentId,
+      });
+      console.log(`✅ Creative pipeline done content=${contentId}`);
+      return { contentId, steps };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`❌ Creative pipeline failed content=${contentId}:`, error);
+      await record('pipeline', 'FAILED', { error: message }).catch(() => undefined);
+      if (contentId) {
+        await prisma.content
+          .update({ where: { id: contentId }, data: { status: 'FAILED' } })
+          .catch(() => undefined);
+      }
+      await createNotification({
+        organizationId,
+        type: 'JOB_FAILED',
+        title: 'Pipeline sáng tạo thất bại',
+        message,
+        resourceType: 'content',
+        resourceId: contentId,
+      });
+      throw error;
+    }
+  },
+  { connection, concurrency: 1 },
+);
+creativePipelineWorker.on('error', (err) =>
+  console.error('❌ Creative pipeline worker error:', err),
+);
+
+
 const allWorkers = [
   defaultWorker,
   contentGenerateWorker,
@@ -1771,12 +2364,14 @@ const allWorkers = [
   videoToImageWorker,
   publishingPublishWorker,
   qualityCheckWorker,
+  creativePipelineWorker,
 ];
 
 async function shutdown() {
   console.log('🔄 Shutting down workers...');
   await Promise.all(allWorkers.map((w) => w.close()));
   await qualityQueue.close();
+  await Promise.all([pipelineContentQueue.close(), pipelineImageQueue.close(), pipelineVideoQueue.close(), pipelineExtractQueue.close()]);
   await prisma.$disconnect();
   await connection.quit();
   process.exit(0);
@@ -1810,5 +2405,5 @@ setInterval(() => {
 }, 30 * 60 * 1000).unref();
 
 console.log(
-  '🚀 All 8 workers started: default, content.generate, image.generate, video.generate, video.fromImages, video.toImage (FFmpeg), publishing.publish, quality.check',
+  '🚀 All 9 workers started: default, content.generate, image.generate, video.generate, video.fromImages, video.toImage (FFmpeg), publishing.publish, quality.check, creative.pipeline',
 );

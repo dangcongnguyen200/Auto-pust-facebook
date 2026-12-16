@@ -232,36 +232,8 @@ export class MediaLibraryService {
           ? 'AUDIO'
           : 'DOCUMENT';
 
-    // Check if file already exists before creating asset
-    const existingAsset = await this.prisma.mediaAsset.findFirst({
-      where: {
-        organizationId,
-        title: file.originalname,
-        OR: [
-          { provenance: { source: 'upload' } },
-          { }
-        ]
-      },
-    });
-
-    if (existingAsset) {
-      // File already exists, update instead of create
-      await this.prisma.mediaAsset.update({
-        where: { id: existingAsset.id },
-        data: {
-          title: file.originalname,
-          ...(type && { type: type as never }),
-        },
-      });
-      await this.prisma.mediaProvenance.create({
-        data: {
-          assetId: existingAsset.id,
-          source: 'upload',
-          aiProvider: 'upload',
-        },
-      });
-      return this.findOne(organizationId, existingAsset.id);
-    }
+    // Mỗi lần upload tạo asset mới; dedupe theo tên file gây lỗi
+    // unique provenance và không lưu file mới nên đã bỏ.
 
     const asset = await this.prisma.mediaAsset.create({
       data: {

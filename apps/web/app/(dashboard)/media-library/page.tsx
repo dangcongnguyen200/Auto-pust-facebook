@@ -89,7 +89,20 @@ export default function MediaLibraryPage() {
         <EmptyState
           icon="📁"
           title="Thư viện trống"
-          description="Tạo ảnh hoặc video để bắt đầu"
+          description="Tạo ảnh hoặc video để bắt đầu, hoặc để AI viết bài và sinh media tự động"
+          action={
+            <div className="flex flex-wrap gap-2 justify-center mt-2">
+              <a href="/image-studio" className="btn-primary px-4 h-9 rounded-xl text-sm inline-flex items-center">
+                Tạo ảnh
+              </a>
+              <a href="/video-studio" className="px-4 h-9 rounded-xl text-sm border border-[var(--border)] inline-flex items-center">
+                Tạo video
+              </a>
+              <a href="/content" className="px-4 h-9 rounded-xl text-sm border border-[var(--border)] inline-flex items-center">
+                Content Studio
+              </a>
+            </div>
+          }
         />
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">

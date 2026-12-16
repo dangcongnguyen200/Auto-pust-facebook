@@ -25,6 +25,7 @@ import { BrandModule } from './modules/brand/brand.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
 import { AutomationModule } from './modules/automation/automation.module';
 import { StorageModule } from './modules/storage/storage.module';
+import { CreativePipelineModule } from './modules/creative-pipeline/creative-pipeline.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { StorageModule } from './modules/storage/storage.module';
       { name: 'video.toImage' },
       { name: 'publishing.publish' },
       { name: 'quality.check' },
+      { name: 'creative.pipeline' },
     ),
     // Storage global: đăng ký StaticController (GET /static/*) cho toàn app
     StorageModule,
@@ -69,6 +71,7 @@ import { StorageModule } from './modules/storage/storage.module';
     BrandModule,
     CampaignModule,
     AutomationModule,
+    CreativePipelineModule,
   ],
   controllers: [AppController],
   providers: [

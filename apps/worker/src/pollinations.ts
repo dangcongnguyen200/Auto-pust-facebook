@@ -197,3 +197,115 @@ export function sniffImageType(buf: Buffer): string | null {
   if (buf.subarray(0, 3).toString('ascii') === 'GIF') return 'image/gif';
   return null;
 }
+
+export interface GeneratedImageResult {
+  buf: Buffer;
+  provider: string;
+  model: string;
+  isMock: boolean;
+  fallbackReason?: string;
+}
+
+const PLACEHOLDER_PALETTES: [string, string][] = [
+  ['0x4f46e5', '0x06b6d4'],
+  ['0x7c3aed', '0xec4899'],
+  ['0x0f766e', '0x84cc16'],
+  ['0xb45309', '0xf59e0b'],
+  ['0x1d4ed8', '0x38bdf8'],
+  ['0xbe185d', '0xf97316'],
+];
+
+/**
+ * Ảnh placeholder MOCK bằng FFmpeg (gradient + nhãn MOCK).
+ * Chỉ dùng khi IMAGE_PROVIDER=mock hoặc Pollinations lỗi và
+ * IMAGE_FALLBACK_MOCK không bị tắt. Luôn ghi provider mock-ffmpeg
+ * để không ai nhầm đây là ảnh AI thật.
+ */
+export async function generatePlaceholderImage(
+  prompt: string,
+  width: number,
+  height: number,
+  seed: number,
+): Promise<Buffer> {
+  const [c0, c1] = PLACEHOLDER_PALETTES[Math.abs(seed) % PLACEHOLDER_PALETTES.length];
+  const tmp = `/tmp/ama-placeholder-${process.pid}-${Date.now()}-${Math.abs(seed)}.jpg`;
+  const label = 'MOCK IMAGE';
+  const sub = prompt.replace(/[':\\%]/g, ' ').slice(0, 60);
+  const candidates = [
+    process.env['WATERMARK_FONT'],
+    'C:/Windows/Fonts/arial.ttf',
+    'C:/Windows/Fonts/segoeui.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  ].filter(Boolean) as string[];
+  const font = candidates.find((f) => {
+    try {
+      return fs.existsSync(f);
+    } catch {
+      return false;
+    }
+  });
+  const fontArg = font
+    ? `fontfile='${font.replace(/\\/g, '/').replace(/:/g, '\\:')}':`
+    : '';
+  const draw = font
+    ? `,drawtext=${fontArg}text='${label}':fontcolor=white:fontsize=${Math.max(28, Math.round(height / 16))}:x=(w-text_w)/2:y=(h-text_h)/2-40` +
+      `,drawtext=${fontArg}text='${sub}':fontcolor=white@0.85:fontsize=${Math.max(16, Math.round(height / 36))}:x=(w-text_w)/2:y=(h-text_h)/2+30`
+    : '';
+  try {
+    await runFfmpeg([
+      '-y',
+      '-f', 'lavfi',
+      '-i', `gradients=s=${width}x${height}:c0=${c0}:c1=${c1}:x0=0:y0=0:x1=${width}:y1=${height}:duration=1:speed=0.01`,
+      '-vf', `format=yuvj420p${draw}`,
+      '-frames:v', '1',
+      '-update', '1',
+      '-q:v', '3',
+      tmp,
+    ]);
+    return fs.readFileSync(tmp);
+  } finally {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+  }
+}
+
+/**
+ * Sinh ảnh theo cấu hình provider:
+ * - IMAGE_PROVIDER=mock  -> placeholder FFmpeg (mock rõ ràng)
+ * - mặc định Pollinations; lỗi thì fallback placeholder trừ khi
+ *   IMAGE_FALLBACK_MOCK=false.
+ */
+export async function generateImageWithFallback(
+  prompt: string,
+  width: number,
+  height: number,
+  seed: number,
+  model = 'flux',
+): Promise<GeneratedImageResult> {
+  const provider = (process.env['IMAGE_PROVIDER'] ?? 'pollinations').toLowerCase();
+  if (provider === 'mock') {
+    return {
+      buf: await generatePlaceholderImage(prompt, width, height, seed),
+      provider: 'mock-ffmpeg',
+      model: 'placeholder-gradient',
+      isMock: true,
+      fallbackReason: 'IMAGE_PROVIDER=mock',
+    };
+  }
+  try {
+    const buf = await generateImagePollinations(prompt, width, height, seed, model);
+    return { buf, provider: 'pollinations', model, isMock: false };
+  } catch (err) {
+    if ((process.env['IMAGE_FALLBACK_MOCK'] ?? 'true').toLowerCase() === 'false') {
+      throw err;
+    }
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`[image] Pollinations lỗi, fallback placeholder mock: ${reason}`);
+    return {
+      buf: await generatePlaceholderImage(prompt, width, height, seed),
+      provider: 'mock-ffmpeg',
+      model: 'placeholder-gradient',
+      isMock: true,
+      fallbackReason: reason,
+    };
+  }
+}
