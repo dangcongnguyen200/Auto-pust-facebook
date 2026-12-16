@@ -11,7 +11,7 @@ interface ContentItem {
 }
 
 export default function CalendarPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["calendar-content"],
     queryFn: async () => {
       const d = await apiClient.get<ContentItem[] | { items: ContentItem[] }>(
@@ -45,6 +45,15 @@ export default function CalendarPage() {
       </h1>
 
       {isLoading && <p className="text-gray-500">Đang tải...</p>}
+      {isError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          Không tải được lịch: {error instanceof Error ? error.message : "API lỗi"}.
+          Kiểm tra API cổng 3001 đã chạy chưa.{" "}
+          <button onClick={() => refetch()} className="underline font-medium">
+            Thử lại
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-7 gap-2">
         {["CN", "T2", "T3", "T4", "T5", "T6", "T7"].map((d) => (

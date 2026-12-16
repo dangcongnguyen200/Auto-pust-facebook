@@ -1,6 +1,11 @@
 "use client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { useToast } from "@/components/ToastProvider";
+
+function errMsg(err: unknown, fallback: string) {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
 
 /** Chuẩn hóa đường dẫn file trong storage thành URL do API server phục vụ.
  *  Cùng công thức với `toStaticUrl()` trong @ama/shared — tách riêng ở đây để
@@ -90,6 +95,7 @@ export function useImageList(params?: {
 
 export function useGenerateImage() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   return useMutation({
     mutationFn: (payload: {
       prompt: string;
@@ -101,12 +107,14 @@ export function useGenerateImage() {
         payload,
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["images"] }),
+    onError: (err) => toast(errMsg(err, "Không tạo được ảnh"), "error"),
   });
 }
 
 /** Tạo video từ danh sách ảnh (Ken Burns bằng FFmpeg — KHÔNG phải AI image-to-video). */
 export function useImagesToVideo() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   return useMutation({
     mutationFn: (payload: {
       imageAssetIds: string[];
@@ -124,6 +132,7 @@ export function useImagesToVideo() {
       qc.invalidateQueries({ queryKey: ["videos"] });
       qc.invalidateQueries({ queryKey: ["media"] });
     },
+    onError: (err) => toast(errMsg(err, "Không tạo được video từ ảnh"), "error"),
   });
 }
 
@@ -164,6 +173,7 @@ export function useImageDetail(id: string) {
 
 export function useUploadImage() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   return useMutation({
     mutationFn: (file: File) => {
       const fd = new FormData();
@@ -171,6 +181,7 @@ export function useUploadImage() {
       return apiClient.upload<MediaAsset>("/image/upload", fd);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["images"] }),
+    onError: (err) => toast(errMsg(err, "Không tải được ảnh lên"), "error"),
   });
 }
 
@@ -197,6 +208,7 @@ export function useVideoList(params?: { page?: number; limit?: number }) {
 
 export function useGenerateVideo() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   return useMutation({
     mutationFn: (payload: {
       prompt: string;
@@ -210,6 +222,7 @@ export function useGenerateVideo() {
         payload,
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["videos"] }),
+    onError: (err) => toast(errMsg(err, "Không tạo được video"), "error"),
   });
 }
 
@@ -248,6 +261,7 @@ export function useMediaCollections() {
 /** Upload ảnh/video/audio/tài liệu vào Media Library (multipart). */
 export function useUploadMedia() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   return useMutation({
     mutationFn: (file: File) => {
       const fd = new FormData();
@@ -259,6 +273,7 @@ export function useUploadMedia() {
       qc.invalidateQueries({ queryKey: ["videos"] });
       qc.invalidateQueries({ queryKey: ["images"] });
     },
+    onError: (err) => toast(errMsg(err, "Không tải được file lên"), "error"),
   });
 }
 

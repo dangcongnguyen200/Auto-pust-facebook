@@ -92,7 +92,7 @@ export default function ConnectionsPage() {
           Kết nối kênh mới
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input
+          <input autoComplete="off"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Tên kênh (VD: Fanpage Chính)"
@@ -109,13 +109,13 @@ export default function ConnectionsPage() {
           </select>
           {type === "facebook" && (
             <>
-              <input
+              <input autoComplete="off"
                 value={pageId}
                 onChange={(e) => setPageId(e.target.value)}
                 placeholder="Facebook Page ID"
                 className="h-10 px-3 rounded-xl border border-[var(--border)] text-sm"
               />
-              <input
+              <input autoComplete="off"
                 type="password"
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}

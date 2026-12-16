@@ -107,8 +107,13 @@ const CampaignsPage = () => {
             ),
           )}
         </div>
-        {canManage && (
+        {canManage ? (
           <Button onClick={() => setCreating(true)}>+ Tạo campaign</Button>
+        ) : (
+          <span className="text-xs text-[var(--text-3)]">
+            Cần vai trò ADMIN/OWNER để tạo campaign
+            {user?.role ? ` (vai trò hiện tại: ${user.role})` : " — chưa nhận được vai trò, hãy đăng nhập lại"}
+          </span>
         )}
       </div>
 
