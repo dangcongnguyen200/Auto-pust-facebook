@@ -19,8 +19,17 @@ export class RateLimitMiddleware implements NestMiddleware {
   private readonly logger = new Logger(RateLimitMiddleware.name);
 
   use(req: Request, res: Response, next: NextFunction) {
-    const isAuth = req.path.startsWith("/auth") && !req.path.startsWith("/auth/me");
-    const max = isAuth ? 60 : 120;
+    // Health-check polling (footer trạng thái) và file tĩnh không tính vào
+    // giới hạn, nếu không hệ thống tự gây nghẽn (self-DoS) khi dùng bình thường.
+    if (
+      req.path.startsWith("/health") ||
+      req.path.startsWith("/static") ||
+      req.path === "/auth/me"
+    ) {
+      return next();
+    }
+    const isAuth = req.path.startsWith("/auth");
+    const max = isAuth ? 60 : 600;
     const windowMs = 60_000;
     // Sau Next.js proxy mọi request tới từ 127.0.0.1 → phải dùng IP client
     // từ x-forwarded-for, nếu không TẤT CẢ người dùng chung 1 bucket.

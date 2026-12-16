@@ -88,15 +88,39 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+function getCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const m = document.cookie.match(/(?:^|; )csrfToken=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+async function ensureCsrfToken(): Promise<string | null> {
+  let csrf = getCsrfToken();
+  if (!csrf) {
+    // Xin API cấp csrfToken cookie qua endpoint health (GET, không cần auth)
+    try {
+      await fetch(`${BASE}/health/live`, { credentials: "include" });
+    } catch {
+      // bỏ qua, request chính sẽ báo lỗi rõ ràng
+    }
+    csrf = getCsrfToken();
+  }
+  return csrf;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
   retry = true,
 ): Promise<T> {
   const token = getAccessToken();
+  const method = (options.method ?? "GET").toUpperCase();
+  const csrf =
+    method === "GET" || method === "HEAD" ? getCsrfToken() : await ensureCsrfToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(csrf ? { "X-CSRF-Token": csrf } : {}),
     ...(options.headers as Record<string, string> | undefined),
   };
 
@@ -178,9 +202,14 @@ export async function apiUpload<T>(
   formData: FormData,
 ): Promise<T> {
   const token = getAccessToken();
+  const csrf = await ensureCsrfToken();
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    credentials: "include",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+    },
     body: formData,
   });
   if (!res.ok) {

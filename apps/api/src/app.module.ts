@@ -33,7 +33,7 @@ import { CreativePipelineModule } from './modules/creative-pipeline/creative-pip
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async () => ({
-        throttlers: [{ ttl: 60_000, limit: 100 }],
+        throttlers: [{ ttl: 60_000, limit: 600 }],
       }),
       inject: [ConfigService],
     }),

@@ -4,6 +4,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Request, Response, NextFunction } from "express";
+import { randomUUID } from "crypto";
 
 @Injectable()
 export class CsrfMiddleware {
@@ -18,6 +19,17 @@ export class CsrfMiddleware {
     // Bỏ qua refresh endpoint (chưa có csrf cookie)
     if (req.path.startsWith("/auth/refresh")) {
       return next();
+    }
+
+    // Cấp CSRF cookie nếu chưa có (trước đây không nơi nào set cookie này
+    // nên mọi POST từ web đều bị 403 "Thiếu token CSRF").
+    // httpOnly=false để web đọc được và gửi lại qua header X-CSRF-Token.
+    if (!req.cookies["csrfToken"]) {
+      res.cookie("csrfToken", randomUUID(), {
+        httpOnly: false,
+        sameSite: "lax",
+        path: "/",
+      });
     }
 
     // Kiểm tra header X-CSRF-Token
